@@ -1,27 +1,57 @@
-# **Coloring Game**
+# 🎨 **Coloring Game**
 
-## **Dynamics**
-- **Objective**
-    - The player’s goal is to fill the grid with colors according to a provided reference image.
-    - Complete the image by filling in each pixel correctly and achieve the highest score.
+A casual pixel-coloring puzzle game where players recreate reference images by accurately filling in a pixel grid. Designed with intuitive controls, scalable difficulty, and a clean UI, Coloring Game offers a relaxing—but competitive—color-by-pixel experience.
 
-## **Mechanics**
-- **Controls**:
-    - Use touch screen to select colors from the palette.
-    - Tap on a pixel in the grid to color it.
-    - Swipe to zoom and pan the grid to focus on specific areas.
-- **Scoring System**:
-    - Score is based on the time it takes to finish the image.
+---
 
-## **Elements**
-- **Grid**:
-    - The main play area where the user interacts with the game.
-    - Pixel resolution can be adjusted from small to large for different difficulties.
-- **Palette**:
-    - A collection of colors that the player can use to fill in the grid.
-- **Reference Image**:
-    - Each level comes with a reference image, which the player must replicate.
-    - The image is divided into pixels to be colored one by one.
-- **UI Elements**:
-    - Zoom and pan controls to navigate the grid.
-    - A score tracker to show the player’s current progress and high scores.
+## 🕹️ **Gameplay Overview**
+
+Coloring Game challenges players to reproduce a reference image by coloring individual pixels on a grid. Precision and speed are key: complete the artwork as accurately and quickly as possible to maximize your score.
+
+---
+
+## ⚙️ **Core Mechanics**
+
+### **Controls**
+- **Color Selection:** Tap on any color in the palette to activate it.
+- **Pixel Coloring:** Tap on a grid cell to apply your selected color.
+- **Navigation:** Use swipe gestures to **zoom** and **pan** across the grid for detailed work.
+
+### **Scoring System**
+- Players are scored based on **completion time**.
+- Faster completion = higher score.
+- Perfect accuracy is required to fully complete a level.
+
+---
+
+## 🎯 **Player Dynamics**
+
+### **Objective**
+- Recreate the given **reference image** by coloring each pixel in the grid.
+- Fill every cell with the correct color to complete the artwork.
+- Improve your score by optimizing speed and accuracy.
+
+---
+
+## 🧩 **Game Elements**
+
+### **Grid**
+- The primary playfield where coloring takes place.
+- Supports multiple **resolution sizes** for easy, medium, and hard difficulty levels.
+- Higher resolutions offer more detailed pixel artwork.
+
+### **Palette**
+- A curated set of colors available for each level.
+- Colors are tied directly to the reference image and grid.
+
+### **Reference Image**
+- Each level includes a reference picture converted into a pixel template.
+- The player must replicate the image exactly, cell by cell.
+
+### **UI & UX**
+- **Zoom & Pan Controls** for navigating large or high-resolution grids.
+- **Score Tracker** to display progress, best times, and personal records.
+- Clean and minimal interface focused on creative flow and usability.
+
+---
+
