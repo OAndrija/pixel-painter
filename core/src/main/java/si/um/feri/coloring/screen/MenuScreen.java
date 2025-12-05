@@ -43,6 +43,7 @@ public class MenuScreen extends ScreenAdapter {
 
         Actor table = createMenuTable();
         stage.addActor(table);
+        stage.addActor(new BottomNavBar(game, skin));
     }
     @Override
     public void render(float delta) {

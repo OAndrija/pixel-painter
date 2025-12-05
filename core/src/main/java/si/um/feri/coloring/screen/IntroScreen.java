@@ -1,9 +1,7 @@
 package si.um.feri.coloring.screen;
 
-import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.assets.AssetManager;
-import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.math.Interpolation;
 import com.badlogic.gdx.scenes.scene2d.Actor;
@@ -27,6 +25,7 @@ public class IntroScreen extends ScreenAdapter {
     private final Viewport viewport;
     private final Stage stage;
     private float duration = 0f;
+    private boolean finished;
 
     public IntroScreen(ColoringGame game) {
         this.game = game;
@@ -39,14 +38,13 @@ public class IntroScreen extends ScreenAdapter {
 
     @Override
     public void show() {
+        duration = 0f;
+        stage.clear();
+        stage.getRoot().clearActions();
+
         stage.addActor(createUncoloredImage());
         stage.addActor(createColoredImage());
         createColorFallingEffect();
-    }
-
-    @Override
-    public void resize(int width, int height) {
-        viewport.update(width, height, true);
     }
 
     @Override
@@ -55,16 +53,23 @@ public class IntroScreen extends ScreenAdapter {
 
         duration += delta;
 
-        if (duration > INTRO_DURATION_IN_SEC) {
-            stage.addAction(Actions.sequence(
+        if (!finished && duration > INTRO_DURATION_IN_SEC) {
+            finished = true;
+
+            stage.getRoot().addAction(Actions.sequence(
                 Actions.fadeOut(0.3f),
-                Actions.run(() -> game.setScreen(new MenuScreen(game)))
+                Actions.run(() -> game.setScreen(new GalleryScreen(game)))
             ));
         }
 
 
         stage.act(delta);
         stage.draw();
+    }
+
+    @Override
+    public void resize(int width, int height) {
+        viewport.update(width, height, true);
     }
 
     @Override
@@ -79,46 +84,39 @@ public class IntroScreen extends ScreenAdapter {
 
     private Actor createUncoloredImage() {
         Image uncolored = new Image(introAtlas.findRegion(RegionNames.INTRO_LOGO_BW));
-        uncolored.setPosition(
-            viewport.getWorldWidth() / 2f - uncolored.getWidth() / 2f,
-            viewport.getWorldHeight() / 2f - uncolored.getHeight() / 2f
-        );
+        centerActor(uncolored);
+
         return uncolored;
     }
 
     private void createColorFallingEffect() {
-        float startX = 0;
-        float startY = viewport.getWorldHeight();
 
-        int numberOfOverlays = 5;
-        float delayBetweenOverlays = 0.2f;
+        final float screenW = viewport.getWorldWidth();
+        final float screenH = viewport.getWorldHeight();
 
         float globalDelay = 2f;
+        float delayStep = 0.2f;
 
-        for (int i = 0; i < numberOfOverlays; i++) {
-            Image colorOverlay = new Image(introAtlas.findRegion(RegionNames.INTRO_IMAGE_RAINBOW));
+        for (int i = 0; i < 5; i++) {
 
-            float scaleX = viewport.getWorldWidth() / colorOverlay.getWidth();
-            colorOverlay.setScale(scaleX, 6f);
-            colorOverlay.setPosition(startX, startY);
+            Image overlay = new Image(introAtlas.findRegion(RegionNames.INTRO_IMAGE_RAINBOW));
 
-            colorOverlay.addAction(
-                Actions.sequence(
-                    Actions.delay(globalDelay + i * delayBetweenOverlays),
-                    Actions.moveTo(
-                        startX,
-                        -colorOverlay.getHeight() * colorOverlay.getScaleY(),
-                        1f,
-                        Interpolation.pow2Out
-                    ),
-                    Actions.fadeOut(0.3f),
-                    Actions.removeActor()
-                )
-            );
+            float scaleX = screenW / overlay.getWidth();
 
-            stage.addActor(colorOverlay);
+            overlay.setScale(scaleX, 6f);
+            overlay.setPosition(0, screenH);
+
+            overlay.addAction(Actions.sequence(
+                Actions.delay(globalDelay + i * delayStep),
+                Actions.moveTo(0, -overlay.getHeight() * overlay.getScaleY(), 1f, Interpolation.pow2Out),
+                Actions.fadeOut(0.3f),
+                Actions.removeActor()
+            ));
+
+            stage.addActor(overlay);
         }
     }
+
 
     private Actor createColoredImage() {
         Image colored = new Image(introAtlas.findRegion(RegionNames.INTRO_LOGO_COLORED));
@@ -131,11 +129,14 @@ public class IntroScreen extends ScreenAdapter {
             )
         );
 
-        colored.setPosition(
-            viewport.getWorldWidth() / 2f - colored.getWidth() / 2f,
-            viewport.getWorldHeight() / 2f - colored.getHeight() / 2f
-        );
+        centerActor(colored);
 
         return colored;
+    }
+
+    private void centerActor(Actor actor) {
+        float x = (viewport.getWorldWidth() - actor.getWidth()) / 2f;
+        float y = (viewport.getWorldHeight() - actor.getHeight()) / 2f;
+        actor.setPosition(x, y);
     }
 }
