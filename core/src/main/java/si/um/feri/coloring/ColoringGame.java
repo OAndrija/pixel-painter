@@ -3,10 +3,9 @@ package si.um.feri.coloring;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.InputMultiplexer;
 import com.badlogic.gdx.assets.AssetManager;
-import com.badlogic.gdx.graphics.g2d.*;
 
 import si.um.feri.coloring.assets.AssetDescriptors;
-import si.um.feri.coloring.screen.BottomNavBar;
+import si.um.feri.coloring.ui.navigation.BottomNavBar;
 import si.um.feri.coloring.screen.GalleryScreen;
 import si.um.feri.coloring.screen.IntroScreen;
 import si.um.feri.coloring.screen.LibraryScreen;

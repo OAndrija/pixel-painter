@@ -15,6 +15,7 @@ import com.badlogic.gdx.utils.viewport.Viewport;
 
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
+import si.um.feri.coloring.ui.navigation.BottomNavBar;
 
 public class SettingsScreen extends ScreenAdapter {
 

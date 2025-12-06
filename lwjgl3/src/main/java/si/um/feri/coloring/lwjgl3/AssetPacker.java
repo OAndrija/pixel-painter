@@ -6,7 +6,7 @@ public class AssetPacker {
 
     private static final boolean DRAW_DEBUG_OUTLINE = false;
 
-    private static final String RAW_ASSETS_PATH = "lwjgl3/assets-raw/icons";
+    private static final String RAW_ASSETS_PATH = "lwjgl3/assets-raw/intro";
     private static final String ASSETS_PATH = "assets";
 
     public static void main(String[] args) {
@@ -17,8 +17,8 @@ public class AssetPacker {
 
         TexturePacker.process(settings,
             RAW_ASSETS_PATH,   // the directory containing individual images to be packed
-            ASSETS_PATH + "/icons",   // the directory where the pack file will be written
-            "icons"   // the name of the pack file / atlas name
+            ASSETS_PATH + "/intro",   // the directory where the pack file will be written
+            "intro"   // the name of the pack file / atlas name
         );
     }
 }

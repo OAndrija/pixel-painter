@@ -17,7 +17,7 @@ import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.assets.RegionNames;
 
 public class IntroScreen extends ScreenAdapter {
-    private static final float INTRO_DURATION_IN_SEC = 4f;
+    private static final float INTRO_DURATION_IN_SEC = 4.3f;
 
     private final ColoringGame game;
     private final AssetManager assetManager;
@@ -57,7 +57,7 @@ public class IntroScreen extends ScreenAdapter {
             finished = true;
 
             stage.getRoot().addAction(Actions.sequence(
-                Actions.fadeOut(0.3f),
+                Actions.fadeOut(0.4f),
                 Actions.run(() -> game.setScreen(new GalleryScreen(game)))
             ));
         }

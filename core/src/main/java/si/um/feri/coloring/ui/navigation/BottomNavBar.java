@@ -1,4 +1,4 @@
-package si.um.feri.coloring.screen;
+package si.um.feri.coloring.ui.navigation;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.assets.AssetManager;
@@ -9,7 +9,6 @@ import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.ImageTextButton;
-import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
@@ -34,30 +33,17 @@ public class BottomNavBar extends Table {
     private ImageTextButton libraryBtn;
     private ImageTextButton settingsBtn;
     private Image borderLine;
-    private Image underline;
+
+    private BottomNavUnderline underline;
 
     private final ColoringGame game;
     private final AssetManager assetManager;
-    private final Skin skin;
 
-    private float underlineX;       // current x position
-    private float underlineTargetX; // where it should move
-    private float underlineWidth;   // current width
-    private float underlineTargetWidth;
-    private float underlineAlpha = 0f;
-    private float underlineAlphaTarget = 1f;
-
-    private float thickness = 6f;  // underline thickness
-    private float radius = 3f;     // roundness
-    private float underlineY;      // dynamic y offset
-    private final float spring = 12f;      // spring stiffness
-    private final float damping = 8f;      // damping factor
-
+    private float navHeight;
 
     public BottomNavBar(ColoringGame game) {
         this.game = game;
         this.assetManager = game.getAssetManager();
-        this.skin = assetManager.get(AssetDescriptors.SKIN);
 
         setupTable();
         createBorder();
@@ -67,14 +53,25 @@ public class BottomNavBar extends Table {
         createUnderline();
 
         setTab(Tab.GALLERY);
+
+        pack();
+        setWidth(Gdx.graphics.getWidth());
+        setPosition(0, 0);
     }
 
     private void setupTable() {
         setFillParent(false);
         align(Align.bottom);
-        setSize(Gdx.graphics.getWidth(), NAVBAR_HEIGHT);
-        setPosition(0, 0);
+
+        Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        pm.setColor(0.95f, 0.95f, 0.97f, 1f);
+        pm.fill();
+        Texture bg = new Texture(pm);
+        pm.dispose();
+
+        setBackground(new TextureRegionDrawable(bg));
     }
+
 
     private void createBorder() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
@@ -82,27 +79,11 @@ public class BottomNavBar extends Table {
         pixmap.fill();
         Texture borderTexture = new Texture(pixmap);
         pixmap.dispose();
-
         borderLine = new Image(borderTexture);
     }
 
     private void createUnderline() {
-        Pixmap p = new Pixmap(20, 20, Pixmap.Format.RGBA8888);
-        p.setBlending(Pixmap.Blending.SourceOver);
-
-        p.setColor(Color.WHITE); // base color (will be tinted later)
-        p.fill();
-
-        Texture t = new Texture(p);
-        p.dispose();
-
-        underline = new Image(t);
-        underline.setColor(1, 1, 1, 0); // starts invisible
-
-        underlineY = 8f; // visually nicer
-        underlineX = underlineTargetX = 0;
-        underlineWidth = underlineTargetWidth = 0;
-
+        underline = new BottomNavUnderline();
         addActor(underline);
         underline.toFront();
     }
@@ -138,34 +119,24 @@ public class BottomNavBar extends Table {
     }
 
     private void buildUI() {
+        // Row 1: The Border (Top)
         add(borderLine).expandX().fillX().height(2).colspan(3).row();
 
+        // Row 2: The Buttons (Bottom)
+        // Note: You might want to use .expandY() or .bottom() here if the table is in a larger container
         add(galleryBtn).expandX().fillX().pad(5);
         add(libraryBtn).expandX().fillX().pad(5);
         add(settingsBtn).expandX().fillX().pad(5);
     }
 
     private void createButtons() {
-        galleryBtn = createNavButton(
-            "Gallery",
-            RegionNames.GALLERY_ICON,
-            RegionNames.GALLERY_SELECTED_ICON);
-
-        libraryBtn = createNavButton(
-            "Store",
-            RegionNames.LIBRARY_ICON,
-            RegionNames.LIBRARY_SELECTED_ICON);
-
-        settingsBtn = createNavButton(
-            "Profile",
-            RegionNames.SETTINGS_ICON,
-            RegionNames.SETTINGS_SELECTED_ICON);
+        galleryBtn = createNavButton("Gallery", RegionNames.GALLERY_ICON, RegionNames.GALLERY_SELECTED_ICON);
+        libraryBtn = createNavButton("Store", RegionNames.LIBRARY_ICON, RegionNames.LIBRARY_SELECTED_ICON);
+        settingsBtn = createNavButton("Profile", RegionNames.SETTINGS_ICON, RegionNames.SETTINGS_SELECTED_ICON);
     }
-
 
     private ImageTextButton createNavButton(String text, String iconUpName, String iconSelectedName) {
         ImageTextButton.ImageTextButtonStyle style = createButtonStyle(iconUpName, iconSelectedName);
-
         ImageTextButton btn = new ImageTextButton(text, style);
 
         btn.clearChildren();
@@ -186,18 +157,16 @@ public class BottomNavBar extends Table {
 
     private ImageTextButton.ImageTextButtonStyle createButtonStyle(String iconUp, String iconSelected) {
         TextureAtlas atlas = assetManager.get(AssetDescriptors.ICON);
-
         ImageTextButton.ImageTextButtonStyle style = new ImageTextButton.ImageTextButtonStyle();
+
         style.font = game.getAssetManager().get(AssetDescriptors.FONT32);
         style.fontColor = Color.LIGHT_GRAY;
-
         style.imageUp = new TextureRegionDrawable(atlas.findRegion(iconUp));
         style.imageDown = style.imageUp;
         style.imageChecked = new TextureRegionDrawable(atlas.findRegion(iconSelected));
 
         return style;
     }
-
 
     public void setTab(Tab tab) {
         currentTab = tab;
@@ -210,19 +179,19 @@ public class BottomNavBar extends Table {
 
         enableButtonEvents();
 
-        updateUnderlineTarget(tab);
+        updateUnderline(tab);
     }
 
     private Color getTabColor(Tab tab) {
         switch (tab) {
-            case GALLERY: return new Color(0.20f, 0.80f, 0.40f, 1f); // blue
-            case LIBRARY: return new Color(1f, 0.40f, 0.20f, 1f);// green
-            case SETTINGS: return new Color(0.10f, 0.60f, 1f, 1f); // orange
+            case GALLERY: return new Color(0.20f, 0.80f, 0.40f, 1f);
+            case LIBRARY: return new Color(1f, 0.40f, 0.20f, 1f);
+            case SETTINGS: return new Color(0.10f, 0.60f, 1f, 1f);
             default: return Color.WHITE;
         }
     }
 
-    private void updateUnderlineTarget(Tab tab) {
+    private void updateUnderline(Tab tab) {
         Cell<?> cell = null;
 
         switch (tab) {
@@ -236,14 +205,11 @@ public class BottomNavBar extends Table {
         float x = cell.getActorX();
         float w = cell.getActorWidth();
 
-        underlineTargetX = x + w * 0.10f;
-        underlineTargetWidth = w * 0.80f;
-
-        underlineAlphaTarget = 1f;
-
-        underline.setColor(getTabColor(tab));
-
-        thickness = 8f;
+        underline.moveTo(
+            x + w * 0.10f,
+            w * 0.80f,
+            getTabColor(tab)
+        );
     }
 
     private void disableButtonEvents() {
@@ -269,31 +235,5 @@ public class BottomNavBar extends Table {
         }
 
         btn.invalidateHierarchy();
-    }
-
-    @Override
-    public void act(float delta) {
-        super.act(delta);
-
-        // ✦ 1. Smooth spring horizontal motion
-        underlineX += (underlineTargetX - underlineX) * spring * delta;
-        underlineWidth += (underlineTargetWidth - underlineWidth) * spring * delta;
-
-        underlineX -= (underlineX - underlineTargetX) * damping * delta * 0.1f;
-
-        // ✦ 2. Fade in (opacity animation)
-        underlineAlpha += (underlineAlphaTarget - underlineAlpha) * 6f * delta;
-        underline.getColor().a = underlineAlpha;
-
-        // ✦ 3. Pop animation → thickness shrinks back
-        thickness += (6f - thickness) * 10f * delta;
-
-        // ✦ 4. Apply position/size
-        underline.setBounds(
-            underlineX,
-            underlineY,
-            underlineWidth,
-            thickness
-        );
     }
 }

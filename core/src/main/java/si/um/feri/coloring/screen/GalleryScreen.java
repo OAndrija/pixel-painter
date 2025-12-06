@@ -16,6 +16,7 @@ import com.badlogic.gdx.utils.viewport.Viewport;
 
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
+import si.um.feri.coloring.ui.navigation.BottomNavBar;
 
 public class GalleryScreen extends ScreenAdapter {
 
@@ -58,7 +59,7 @@ public class GalleryScreen extends ScreenAdapter {
 
     @Override
     public void render(float delta) {
-        ScreenUtils.clear(1, 1, 1, 1);
+        ScreenUtils.clear(1f, 1f, 1f, 1f);
 
         stage.act(delta);
         stage.draw();
