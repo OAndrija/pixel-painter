@@ -94,7 +94,7 @@ public class IntroScreen extends ScreenAdapter {
         final float screenW = viewport.getWorldWidth();
         final float screenH = viewport.getWorldHeight();
 
-        float globalDelay = 2f;
+        float globalDelay = 1.5f;
         float delayStep = 0.2f;
 
         for (int i = 0; i < 5; i++) {

@@ -38,7 +38,7 @@ public class ColoringGame extends Game {
         assetManager.finishLoading();
 
         navStage = new Stage(new ScreenViewport());
-        navBar = new BottomNavBar(this, assetManager.get(AssetDescriptors.SKIN));
+        navBar = new BottomNavBar(this);
         navStage.addActor(navBar);
         multiplexer = new InputMultiplexer();
         Gdx.input.setInputProcessor(multiplexer);
