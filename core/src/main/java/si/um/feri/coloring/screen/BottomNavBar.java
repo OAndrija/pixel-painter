@@ -44,7 +44,12 @@ public class BottomNavBar extends Table {
     private float underlineTargetX; // where it should move
     private float underlineWidth;   // current width
     private float underlineTargetWidth;
+    private float underlineAlpha = 0f;
+    private float underlineAlphaTarget = 1f;
 
+    private float thickness = 6f;  // underline thickness
+    private float radius = 3f;     // roundness
+    private float underlineY;      // dynamic y offset
     private final float spring = 12f;      // spring stiffness
     private final float damping = 8f;      // damping factor
 
@@ -60,6 +65,8 @@ public class BottomNavBar extends Table {
         attachListeners();
         buildUI();
         createUnderline();
+
+        setTab(Tab.GALLERY);
     }
 
     private void setupTable() {
@@ -80,20 +87,25 @@ public class BottomNavBar extends Table {
     }
 
     private void createUnderline() {
-        Pixmap p = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        p.setColor(Color.BLACK);
+        Pixmap p = new Pixmap(20, 20, Pixmap.Format.RGBA8888);
+        p.setBlending(Pixmap.Blending.SourceOver);
+
+        p.setColor(Color.WHITE); // base color (will be tinted later)
         p.fill();
+
         Texture t = new Texture(p);
         p.dispose();
 
         underline = new Image(t);
-        underline.setHeight(6); // thickness
-        underlineX = 0;
-        underlineWidth = 0;
+        underline.setColor(1, 1, 1, 0); // starts invisible
 
-        addActor(underline); // place it ABOVE the buttons
+        underlineY = 8f; // visually nicer
+        underlineX = underlineTargetX = 0;
+        underlineWidth = underlineTargetWidth = 0;
+
+        addActor(underline);
+        underline.toFront();
     }
-
 
     private void attachListeners() {
 
@@ -201,6 +213,15 @@ public class BottomNavBar extends Table {
         updateUnderlineTarget(tab);
     }
 
+    private Color getTabColor(Tab tab) {
+        switch (tab) {
+            case GALLERY: return new Color(0.20f, 0.80f, 0.40f, 1f); // blue
+            case LIBRARY: return new Color(1f, 0.40f, 0.20f, 1f);// green
+            case SETTINGS: return new Color(0.10f, 0.60f, 1f, 1f); // orange
+            default: return Color.WHITE;
+        }
+    }
+
     private void updateUnderlineTarget(Tab tab) {
         Cell<?> cell = null;
 
@@ -215,10 +236,15 @@ public class BottomNavBar extends Table {
         float x = cell.getActorX();
         float w = cell.getActorWidth();
 
-        underlineTargetX = x + (w * 0.1f);     // small inset from sides
-        underlineTargetWidth = w * 0.8f;       // 80% of button width
-    }
+        underlineTargetX = x + w * 0.10f;
+        underlineTargetWidth = w * 0.80f;
 
+        underlineAlphaTarget = 1f;
+
+        underline.setColor(getTabColor(tab));
+
+        thickness = 8f;
+    }
 
     private void disableButtonEvents() {
         galleryBtn.setProgrammaticChangeEvents(false);
@@ -249,20 +275,25 @@ public class BottomNavBar extends Table {
     public void act(float delta) {
         super.act(delta);
 
-        // spring motion
+        // ✦ 1. Smooth spring horizontal motion
         underlineX += (underlineTargetX - underlineX) * spring * delta;
         underlineWidth += (underlineTargetWidth - underlineWidth) * spring * delta;
 
-        // damping smooths motion
         underlineX -= (underlineX - underlineTargetX) * damping * delta * 0.1f;
 
+        // ✦ 2. Fade in (opacity animation)
+        underlineAlpha += (underlineAlphaTarget - underlineAlpha) * 6f * delta;
+        underline.getColor().a = underlineAlpha;
+
+        // ✦ 3. Pop animation → thickness shrinks back
+        thickness += (6f - thickness) * 10f * delta;
+
+        // ✦ 4. Apply position/size
         underline.setBounds(
             underlineX,
-            borderLine.getHeight(),  // directly above the border line
+            underlineY,
             underlineWidth,
-            6
+            thickness
         );
     }
-
-
 }
