@@ -3,6 +3,7 @@ package si.um.feri.coloring.assets;
 public class AssetPaths {
     public static final String INTRO_SPRITESHEET ="intro/intro.atlas";
     public static final String GAMEPLAY_SPRITESHEET = "gameplay/gameplay.atlas";
+    public static final String ICONS_SPRITESHEET = "icons/icons.atlas";
     public static final String SKIN = "skin/glassy-ui.json";
 
     public static final String FONT16 = "fonts/pixel_font_16.fnt";

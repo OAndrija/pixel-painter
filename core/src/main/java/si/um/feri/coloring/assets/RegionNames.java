@@ -12,6 +12,12 @@ public class RegionNames {
     public static final String INTRO_LOGO_BW = "intro-logo-bw";
     public static final String INTRO_LOGO_COLORED = "intro-logo-colored";
 
+    public static final String GALLERY_ICON = "gallery";
+    public static final String GALLERY_SELECTED_ICON = "gallery_selected";
+    public static final String LIBRARY_ICON = "library";
+    public static final String LIBRARY_SELECTED_ICON = "library_selected";
+    public static final String SETTINGS_ICON = "settings";
+    public static final String SETTINGS_SELECTED_ICON = "settings_selected";
 
     private RegionNames() {
     }

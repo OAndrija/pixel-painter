@@ -23,13 +23,11 @@ public class GalleryScreen extends ScreenAdapter {
     private final Stage stage;
     private final AssetManager assetManager;
     private final TextureAtlas gameplayAtlas;
-    private final InputMultiplexer multiplexer;
     private final Viewport viewport;
     private final Skin skin;
 
     public GalleryScreen(ColoringGame game) {
         this.game = game;
-        multiplexer = game.getMultiplexer();
         assetManager = game.getAssetManager();
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
         viewport = new ScreenViewport();
@@ -41,6 +39,7 @@ public class GalleryScreen extends ScreenAdapter {
     public void show() {
         game.getNavBar().setTab(BottomNavBar.Tab.GALLERY);
 
+        InputMultiplexer multiplexer = game.getMultiplexer();
         multiplexer.clear();
         multiplexer.addProcessor(stage);
         multiplexer.addProcessor(game.getNavStage());
@@ -49,13 +48,12 @@ public class GalleryScreen extends ScreenAdapter {
         Table content = new Table();
         content.setFillParent(true);
         content.padBottom(game.getNavBar().getHeight());
-        content.center();
 
         stage.addActor(content);
 
         Label title = new Label("Gallery", skin);
         title.setColor(Color.BLACK);
-        content.add(title).expand().center();
+        content.add(title);
     }
 
     @Override

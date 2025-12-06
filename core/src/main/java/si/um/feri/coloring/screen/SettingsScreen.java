@@ -20,7 +20,6 @@ public class SettingsScreen extends ScreenAdapter {
 
     private final ColoringGame game;
     private final Stage stage;
-    private final InputMultiplexer multiplexer;
     private final Viewport viewport;
     private final AssetManager assetManager;
     private final Skin skin;
@@ -28,7 +27,6 @@ public class SettingsScreen extends ScreenAdapter {
     public SettingsScreen(ColoringGame game) {
         this.game = game;
         assetManager = game.getAssetManager();
-        multiplexer = game.getMultiplexer();
         viewport = new ScreenViewport();
         stage = new Stage(viewport, game.getBatch());
         skin = assetManager.get(AssetDescriptors.SKIN);
@@ -40,6 +38,7 @@ public class SettingsScreen extends ScreenAdapter {
         game.getNavBar().setTab(BottomNavBar.Tab.SETTINGS);
 
         // Input routing
+        InputMultiplexer multiplexer = game.getMultiplexer();
         multiplexer.clear();
         multiplexer.addProcessor(stage);
         multiplexer.addProcessor(game.getNavStage());
@@ -53,7 +52,7 @@ public class SettingsScreen extends ScreenAdapter {
 
         Label label = new Label("Settings", skin);
         label.setColor(Color.BLACK);
-        content.add(label).center();
+        content.add(label);
     }
 
     @Override

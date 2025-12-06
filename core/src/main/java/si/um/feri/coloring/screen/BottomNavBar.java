@@ -5,6 +5,8 @@ import com.badlogic.gdx.assets.AssetManager;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.TextureAtlas;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.ImageTextButton;
@@ -17,6 +19,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Cell;
 
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
+import si.um.feri.coloring.assets.RegionNames;
 
 public class BottomNavBar extends Table {
 
@@ -56,27 +59,44 @@ public class BottomNavBar extends Table {
 
         Image borderLine = new Image(borderTexture);
 
-        galleryBtn  = createNavButton("Gallery", "gallery", "gallery_selected");
-        libraryBtn  = createNavButton("Store", "library", "library_selected");
-        settingsBtn = createNavButton("Profile", "settings", "settings_selected");
+        galleryBtn = createNavButton("Gallery",
+            RegionNames.GALLERY_ICON,
+            RegionNames.GALLERY_SELECTED_ICON);
+
+        libraryBtn = createNavButton("Store",
+            RegionNames.LIBRARY_ICON,
+            RegionNames.LIBRARY_SELECTED_ICON);
+
+        settingsBtn = createNavButton("Profile",
+            RegionNames.SETTINGS_ICON,
+            RegionNames.SETTINGS_SELECTED_ICON);
+
+
 
         galleryBtn.addListener(new ChangeListener() {
             @Override public void changed(ChangeEvent event, Actor actor) {
-                game.setScreen(new GalleryScreen(game));
+                Gdx.app.log("NAV", "Switching to GALLERY — reused instance: "
+                    + game.getGalleryScreen());
+                game.setScreen(game.getGalleryScreen());
             }
         });
 
         libraryBtn.addListener(new ChangeListener() {
             @Override public void changed(ChangeEvent event, Actor actor) {
-                game.setScreen(new LibraryScreen(game));
+                Gdx.app.log("NAV", "Switching to LIBRARY — reused instance: "
+                    + game.getLibraryScreen());
+                game.setScreen(game.getLibraryScreen());
             }
         });
 
         settingsBtn.addListener(new ChangeListener() {
             @Override public void changed(ChangeEvent event, Actor actor) {
-                game.setScreen(new SettingsScreen(game));
+                Gdx.app.log("NAV", "Switching to SETTINGS — reused instance: "
+                    + game.getSettingsScreen());
+                game.setScreen(game.getSettingsScreen());
             }
         });
+
 
         add(borderLine).expandX().fillX().height(2).colspan(3).row();
 
@@ -90,9 +110,14 @@ public class BottomNavBar extends Table {
         style.font = game.getAssetManager().get(AssetDescriptors.FONT32);
         style.fontColor = Color.LIGHT_GRAY;
 
-        style.imageUp       = new TextureRegionDrawable(new Texture("icons/" + iconName + ".png"));
-        style.imageDown     = style.imageUp;
-        style.imageChecked  = new TextureRegionDrawable(new Texture("icons/" + iconSelectedName + ".png"));
+        TextureAtlas atlas = assetManager.get(AssetDescriptors.ICON);
+
+        TextureRegion iconUp = atlas.findRegion(iconName);
+        TextureRegion iconSelected = atlas.findRegion(iconSelectedName);
+
+        style.imageUp = new TextureRegionDrawable(iconUp);
+        style.imageDown = style.imageUp;
+        style.imageChecked = new TextureRegionDrawable(iconSelected);
 
         ImageTextButton btn = new ImageTextButton(text, style);
 
@@ -112,6 +137,7 @@ public class BottomNavBar extends Table {
 
         return btn;
     }
+
 
     public void setTab(Tab tab) {
         this.currentTab = tab;

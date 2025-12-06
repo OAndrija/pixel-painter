@@ -20,7 +20,6 @@ public class LibraryScreen extends ScreenAdapter {
 
     private final ColoringGame game;
     private final Stage stage;
-    private final InputMultiplexer multiplexer;
     private final AssetManager assetManager;
     private final Viewport viewport;
     private final Skin skin;
@@ -28,7 +27,6 @@ public class LibraryScreen extends ScreenAdapter {
     public LibraryScreen(ColoringGame game) {
         this.game = game;
         assetManager = game.getAssetManager();
-        multiplexer = game.getMultiplexer();
         viewport = new ScreenViewport();
         stage = new Stage(viewport, game.getBatch());
         skin = assetManager.get(AssetDescriptors.SKIN);
@@ -40,6 +38,7 @@ public class LibraryScreen extends ScreenAdapter {
         game.getNavBar().setTab(BottomNavBar.Tab.LIBRARY);
 
         // Input routing
+        InputMultiplexer multiplexer = game.getMultiplexer();
         multiplexer.clear();
         multiplexer.addProcessor(stage);
         multiplexer.addProcessor(game.getNavStage());
@@ -59,7 +58,7 @@ public class LibraryScreen extends ScreenAdapter {
 
     @Override
     public void render(float delta) {
-        ScreenUtils.clear(1, 1, 1, 1);
+        ScreenUtils.clear(1f, 1f, 1f, 1f);
 
         stage.act(delta);
         stage.draw();
