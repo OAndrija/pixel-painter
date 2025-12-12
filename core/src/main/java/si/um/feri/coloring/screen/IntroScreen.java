@@ -17,7 +17,7 @@ import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.assets.RegionNames;
 
 public class IntroScreen extends ScreenAdapter {
-    private static final float INTRO_DURATION_IN_SEC = 4.3f;
+    private static final float INTRO_DURATION_IN_SEC = 0.5f;
 
     private final ColoringGame game;
     private final AssetManager assetManager;

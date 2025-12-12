@@ -9,7 +9,7 @@ import si.um.feri.coloring.ui.navigation.BottomNavBar;
 import si.um.feri.coloring.screen.GalleryScreen;
 import si.um.feri.coloring.screen.IntroScreen;
 import si.um.feri.coloring.screen.LibraryScreen;
-import si.um.feri.coloring.screen.SettingsScreen;
+import si.um.feri.coloring.screen.ProfileScreen;
 
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -25,7 +25,7 @@ public class ColoringGame extends Game {
 
     private GalleryScreen galleryScreen;
     private LibraryScreen libraryScreen;
-    private SettingsScreen settingsScreen;
+    private ProfileScreen profileScreen;
 
 
     @Override
@@ -54,7 +54,7 @@ public class ColoringGame extends Game {
 
         galleryScreen = new GalleryScreen(this);
         libraryScreen = new LibraryScreen(this);
-        settingsScreen = new SettingsScreen(this);
+        profileScreen = new ProfileScreen(this);
 
         setScreen(new IntroScreen(this));
     }
@@ -72,7 +72,7 @@ public class ColoringGame extends Game {
 
     public GalleryScreen getGalleryScreen() { return galleryScreen; }
     public LibraryScreen getLibraryScreen() { return libraryScreen; }
-    public SettingsScreen getSettingsScreen() { return settingsScreen; }
+    public ProfileScreen getProfileScreen() { return profileScreen; }
 
     public BottomNavBar getNavBar() { return navBar; }
 
@@ -80,12 +80,7 @@ public class ColoringGame extends Game {
 
     public Stage getNavStage() { return navStage; }
 
-    public AssetManager getAssetManager() {
-        return assetManager;
-    }
+    public AssetManager getAssetManager() { return assetManager; }
 
-    public SpriteBatch getBatch() {
-        return batch;
-    }
-
+    public SpriteBatch getBatch() { return batch; }
 }

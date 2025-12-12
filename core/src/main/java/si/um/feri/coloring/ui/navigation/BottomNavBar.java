@@ -25,7 +25,7 @@ public class BottomNavBar extends Table {
 
     private Tab currentTab;
 
-    private static final int NAVBAR_HEIGHT = 160;
+    private static final int NAVBAR_HEIGHT = 200;
     private static final int ICON_UNSELECTED = 65;
     private static final int ICON_SELECTED = 77;
 
@@ -39,8 +39,6 @@ public class BottomNavBar extends Table {
     private final ColoringGame game;
     private final AssetManager assetManager;
 
-    private float navHeight;
-
     public BottomNavBar(ColoringGame game) {
         this.game = game;
         this.assetManager = game.getAssetManager();
@@ -52,11 +50,13 @@ public class BottomNavBar extends Table {
         buildUI();
         createUnderline();
 
-        setTab(Tab.GALLERY);
-
-        pack();
-        setWidth(Gdx.graphics.getWidth());
+        setSize(Gdx.graphics.getWidth(), NAVBAR_HEIGHT);
         setPosition(0, 0);
+
+        invalidateHierarchy();
+        validate();
+
+        setTab(Tab.GALLERY);
     }
 
     private void setupTable() {
@@ -112,21 +112,24 @@ public class BottomNavBar extends Table {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
                 Gdx.app.log("NAV", "Switching to SETTINGS — reused instance: "
-                    + game.getSettingsScreen());
-                game.setScreen(game.getSettingsScreen());
+                    + game.getProfileScreen());
+                game.setScreen(game.getProfileScreen());
             }
         });
     }
 
     private void buildUI() {
-        // Row 1: The Border (Top)
-        add(borderLine).expandX().fillX().height(2).colspan(3).row();
+        add(borderLine)
+            .expandX()
+            .fillX()
+            .height(2)
+            .colspan(3)
+            .row();
 
-        // Row 2: The Buttons (Bottom)
-        // Note: You might want to use .expandY() or .bottom() here if the table is in a larger container
-        add(galleryBtn).expandX().fillX().pad(5);
-        add(libraryBtn).expandX().fillX().pad(5);
-        add(settingsBtn).expandX().fillX().pad(5);
+// Row 2: buttons — THIS ROW MUST EXPAND
+        add(galleryBtn).expandX().expandY().fillX().bottom().pad(5);
+        add(libraryBtn).expandX().expandY().fillX().bottom().pad(5);
+        add(settingsBtn).expandX().expandY().fillX().bottom().pad(5);
     }
 
     private void createButtons() {
