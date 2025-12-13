@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.InputMultiplexer;
 import com.badlogic.gdx.assets.AssetManager;
 
+import com.badlogic.gdx.utils.viewport.Viewport;
 import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
 import si.um.feri.coloring.screen.GalleryScreen;
@@ -18,6 +19,8 @@ import com.badlogic.gdx.utils.viewport.ScreenViewport;
 
 public class ColoringGame extends Game {
     private SpriteBatch batch;
+
+    private Viewport viewport;
     private AssetManager assetManager;
     private Stage navStage;
     private BottomNavBar navBar;
@@ -31,6 +34,7 @@ public class ColoringGame extends Game {
     @Override
     public void create() {
         batch = new SpriteBatch();
+        viewport = new ScreenViewport();
         assetManager = new AssetManager();
 
         assetManager.load(AssetDescriptors.INTRO);
@@ -45,7 +49,7 @@ public class ColoringGame extends Game {
 
         assetManager.finishLoading();
 
-        navStage = new Stage(new ScreenViewport());
+        navStage = new Stage(viewport, batch);
         navBar = new BottomNavBar(this);
         navStage.addActor(navBar);
 
@@ -61,26 +65,29 @@ public class ColoringGame extends Game {
 
     @Override
     public void dispose() {
+        if (screen != null) screen.hide();
+
         assetManager.dispose();
         batch.dispose();
+        navStage.dispose();
+
+        galleryScreen.dispose();
+        libraryScreen.dispose();
+        profileScreen.dispose();
     }
 
     @Override
     public void resize(int width, int height) {
-        navStage.getViewport().update(width, height, true);
+        viewport.update(width, height, true);
     }
 
     public GalleryScreen getGalleryScreen() { return galleryScreen; }
     public LibraryScreen getLibraryScreen() { return libraryScreen; }
     public ProfileScreen getProfileScreen() { return profileScreen; }
-
     public BottomNavBar getNavBar() { return navBar; }
-
     public InputMultiplexer getMultiplexer() { return multiplexer; }
-
+    public Viewport getViewport() { return viewport; }
     public Stage getNavStage() { return navStage; }
-
     public AssetManager getAssetManager() { return assetManager; }
-
     public SpriteBatch getBatch() { return batch; }
 }

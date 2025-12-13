@@ -11,8 +11,6 @@ import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.utils.ScreenUtils;
-import com.badlogic.gdx.utils.viewport.ScreenViewport;
-import com.badlogic.gdx.utils.viewport.Viewport;
 
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
@@ -24,15 +22,13 @@ public class GalleryScreen extends ScreenAdapter {
     private final Stage stage;
     private final AssetManager assetManager;
     private final TextureAtlas gameplayAtlas;
-    private final Viewport viewport;
     private final Skin skin;
 
     public GalleryScreen(ColoringGame game) {
         this.game = game;
         assetManager = game.getAssetManager();
+        stage = new Stage(game.getViewport(), game.getBatch());
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
-        viewport = new ScreenViewport();
-        stage = new Stage(viewport, game.getBatch());
         skin = assetManager.get(AssetDescriptors.SKIN);
     }
 
@@ -40,21 +36,8 @@ public class GalleryScreen extends ScreenAdapter {
     public void show() {
         game.getNavBar().setTab(BottomNavBar.Tab.GALLERY);
 
-        InputMultiplexer multiplexer = game.getMultiplexer();
-        multiplexer.clear();
-        multiplexer.addProcessor(stage);
-        multiplexer.addProcessor(game.getNavStage());
-        Gdx.input.setInputProcessor(multiplexer);
-
-        Table content = new Table();
-        content.setFillParent(true);
-        content.padBottom(game.getNavBar().getHeight());
-
-        stage.addActor(content);
-
-        Label title = new Label("Gallery", skin);
-        title.setColor(Color.BLACK);
-        content.add(title);
+        setInput();
+        buildUI();
     }
 
     @Override
@@ -69,8 +52,29 @@ public class GalleryScreen extends ScreenAdapter {
     }
 
     @Override
-    public void resize(int width, int height) {
-        viewport.update(width, height, true);
-        game.getNavStage().getViewport().update(width, height, true);
+    public void dispose() {
+        stage.dispose();
+    }
+
+    private void setInput() {
+        InputMultiplexer multiplexer = game.getMultiplexer();
+        multiplexer.clear();
+        multiplexer.addProcessor(stage);
+        multiplexer.addProcessor(game.getNavStage());
+        Gdx.input.setInputProcessor(multiplexer);
+    }
+
+    private void buildUI() {
+        stage.clear();
+
+        Table content = new Table();
+        content.setFillParent(true);
+        content.padBottom(game.getNavBar().getHeight());
+
+        stage.addActor(content);
+
+        Label title = new Label("Gallery", skin);
+        title.setColor(Color.BLACK);
+        content.add(title);
     }
 }

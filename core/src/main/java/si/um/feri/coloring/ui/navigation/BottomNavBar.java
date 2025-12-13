@@ -23,8 +23,6 @@ public class BottomNavBar extends Table {
 
     public enum Tab {GALLERY, LIBRARY, SETTINGS}
 
-    private Tab currentTab;
-
     private static final int NAVBAR_HEIGHT = 200;
     private static final int ICON_UNSELECTED = 65;
     private static final int ICON_SELECTED = 77;
@@ -89,7 +87,6 @@ public class BottomNavBar extends Table {
     }
 
     private void attachListeners() {
-
         galleryBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
@@ -172,8 +169,6 @@ public class BottomNavBar extends Table {
     }
 
     public void setTab(Tab tab) {
-        currentTab = tab;
-
         disableButtonEvents();
 
         updateButton(galleryBtn, tab == Tab.GALLERY);

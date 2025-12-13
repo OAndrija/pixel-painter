@@ -38,14 +38,14 @@ public class LibraryScreen extends ScreenAdapter {
         // Highlight correct tab
         game.getNavBar().setTab(BottomNavBar.Tab.LIBRARY);
 
-        // Input routing
-        InputMultiplexer multiplexer = game.getMultiplexer();
-        multiplexer.clear();
-        multiplexer.addProcessor(stage);
-        multiplexer.addProcessor(game.getNavStage());
-        Gdx.input.setInputProcessor(multiplexer);
+        setInput();
 
-        // Main UI layout
+        buildUI();
+    }
+
+    private void buildUI() {
+        stage.clear();
+
         Table content = new Table();
         content.setFillParent(true);
         content.padBottom(game.getNavBar().getHeight());
@@ -55,6 +55,14 @@ public class LibraryScreen extends ScreenAdapter {
         label.setColor(Color.BLACK);
 
         content.add(label).center();
+    }
+
+    private void setInput() {
+        InputMultiplexer multiplexer = game.getMultiplexer();
+        multiplexer.clear();
+        multiplexer.addProcessor(stage);
+        multiplexer.addProcessor(game.getNavStage());
+        Gdx.input.setInputProcessor(multiplexer);
     }
 
     @Override
@@ -69,8 +77,7 @@ public class LibraryScreen extends ScreenAdapter {
     }
 
     @Override
-    public void resize(int width, int height) {
-        viewport.update(width, height, true);
-        game.getNavStage().getViewport().update(width, height, true);
+    public void dispose() {
+        stage.dispose();
     }
 }

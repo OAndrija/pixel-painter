@@ -13,11 +13,6 @@ public class BottomNavUnderline extends Image {
     private float alphaCurrent = 0f, alphaTarget = 1f;
 
     private float thickness = 6f; // animating
-    private final float baseThickness = 6f;
-    private float yOffset = 8f;
-
-    private final float spring = 12f;
-    private final float damping = 8f;
 
     public BottomNavUnderline() {
         super(createTexture());
@@ -51,7 +46,9 @@ public class BottomNavUnderline extends Image {
         super.act(delta);
 
         // Spring physics for X
+        float spring = 12f;
         xCurrent += (xTarget - xCurrent) * spring * delta;
+        float damping = 8f;
         xCurrent -= (xCurrent - xTarget) * damping * delta * 0.1f;
 
         // Spring physics for width
@@ -62,9 +59,11 @@ public class BottomNavUnderline extends Image {
         getColor().a = alphaCurrent;
 
         // Thickness pop recovery
+        float baseThickness = 6f;
         thickness += (baseThickness - thickness) * 10f * delta;
 
         // Apply geometry
+        float yOffset = 8f;
         setBounds(xCurrent, yOffset, widthCurrent, thickness);
     }
 }
