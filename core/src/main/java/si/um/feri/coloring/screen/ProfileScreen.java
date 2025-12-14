@@ -36,6 +36,8 @@ public class ProfileScreen extends ScreenAdapter {
     private Texture containerBackgroundTexture;
     private Texture circularBackgroundTexture;
 
+    private Texture pillBackgroundTexture;
+
     private TextureAtlas iconsAtlas;
 
     // Static values for now
@@ -55,6 +57,7 @@ public class ProfileScreen extends ScreenAdapter {
         createLevelCircle();
         createContainerBackground();
         createCircularBackground();
+        createPillBackground();
     }
 
     private void createContainerBackground() {
@@ -68,7 +71,7 @@ public class ProfileScreen extends ScreenAdapter {
 
     private void createCircularBackground() {
         // Create circular background for header elements
-        int size = 200;
+        int size = 90;
         Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
         pixmap.setBlending(Pixmap.Blending.None);
 
@@ -82,6 +85,31 @@ public class ProfileScreen extends ScreenAdapter {
         circularBackgroundTexture = new Texture(pixmap);
         pixmap.dispose();
     }
+
+    private void createPillBackground() {
+        int height = 90;
+        int width = 300;
+        int radius = height / 2;
+
+        Pixmap pixmap = new Pixmap(width, height, Pixmap.Format.RGBA8888);
+        pixmap.setBlending(Pixmap.Blending.None);
+
+        pixmap.setColor(Color.CLEAR);
+        pixmap.fill();
+
+        pixmap.setColor(Color.WHITE);
+
+        // center rect
+        pixmap.fillRectangle(radius, 0, width - 2 * radius, height);
+
+        // left & right circles
+        pixmap.fillCircle(radius, radius, radius);
+        pixmap.fillCircle(width - radius, radius, radius);
+
+        pillBackgroundTexture = new Texture(pixmap);
+        pixmap.dispose();
+    }
+
 
     private void createLevelCircle() {
         int size = 400;
@@ -193,6 +221,10 @@ public class ProfileScreen extends ScreenAdapter {
         if (circularBackgroundTexture != null) {
             circularBackgroundTexture.dispose();
         }
+        if (pillBackgroundTexture != null) {
+            pillBackgroundTexture.dispose();
+        }
+
         stage.dispose();
     }
 
@@ -310,7 +342,7 @@ public class ProfileScreen extends ScreenAdapter {
         scrollPane.setSmoothScrolling(true);
         scrollPane.setFlickScroll(true); // Enable flick scrolling for mobile
 
-        // Container for scrollpane with padding
+        // Container for scrollPane with padding
         Table container = new Table();
         container.setFillParent(true);
         container.padBottom(game.getNavBar().getHeight() + verticalUnit);
@@ -326,7 +358,7 @@ public class ProfileScreen extends ScreenAdapter {
         Table header = new Table();
         header.setFillParent(true);
         header.top();
-        header.padTop(verticalUnit);
+        header.padTop(verticalUnit * 2.5f);
         header.padLeft(horizontalPad);
         header.padRight(horizontalPad);
 
@@ -336,9 +368,10 @@ public class ProfileScreen extends ScreenAdapter {
         Label xpLabel = new Label(currentXP + " / " + xpForNextLevel + " XP", xpStyle);
         xpLabel.setColor(new Color(0.35f, 0.35f, 0.4f, 1f));
 
-        // Create circular background for XP label
-        Image xpBackground = new Image(new TextureRegionDrawable(new TextureRegion(circularBackgroundTexture)));
-        float xpBackgroundSize = verticalUnit * 4f;
+        // Create pill background for XP label
+        Image xpBackground = new Image(new TextureRegionDrawable(new TextureRegion(pillBackgroundTexture)));
+        float xpBackgroundHeight = verticalUnit * 3.5f;
+        float xpBackgroundWidth  = verticalUnit * 9f;
 
         Table xpContainer = new Table();
         xpContainer.add(xpLabel).pad(verticalUnit * 0.8f);
@@ -361,7 +394,10 @@ public class ProfileScreen extends ScreenAdapter {
         settingsStack.stack(settingsBackground, settingsContainer);
 
         // Add to header
-        header.add(xpStack).size(xpBackgroundSize).left().expandX();
+        header.add(xpStack)
+            .size(xpBackgroundWidth, xpBackgroundHeight)
+            .left()
+            .expandX();
         header.add(settingsStack).size(settingsBackgroundSize).right();
 
         return header;
@@ -452,7 +488,7 @@ public class ProfileScreen extends ScreenAdapter {
         TextureRegion iconRegion = iconsAtlas.findRegion(iconRegionName);
         if (iconRegion != null) {
             Image icon = new Image(iconRegion);
-            iconSize = verticalUnit * 3f;
+            iconSize = verticalUnit * 4f;
             row.add(icon).size(iconSize).padLeft(verticalUnit).padRight(verticalUnit);
         }
 
