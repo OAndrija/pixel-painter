@@ -26,11 +26,19 @@ public class ProfileScreen extends ScreenAdapter {
     private final ColoringGame game;
     private final Stage stage;
     private final AssetManager assetManager;
-    private Texture profileTexture;
     private Texture rowBackgroundTexture;
     private Texture blueLineTexture;
+    private Texture progressBarBackgroundTexture;
+    private Texture progressBarFillTexture;
+    private Texture levelCircleTexture;
+    private Texture progressBarBorderTexture;
 
     private TextureAtlas iconsAtlas;
+
+    // Static values for now
+    private int currentLevel = 5;
+    private int currentXP = 350;
+    private int xpForNextLevel = 500;
 
     public ProfileScreen(ColoringGame game) {
         this.game = game;
@@ -39,26 +47,37 @@ public class ProfileScreen extends ScreenAdapter {
 
         stage = new Stage(game.getViewport(), game.getBatch());
 
-        createProfilePlaceholder();
         createStatRowTextures();
+        createProgressBarTextures();
+        createLevelCircle();
     }
 
-    private void createProfilePlaceholder() {
-        int size = 500;
+    private void createLevelCircle() {
+        int size = 400;
         Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
 
-        pixmap.setColor(new Color(0.88f, 0.88f, 0.92f, 1f));
-        pixmap.fillCircle(size / 2, size / 2, size / 2);
+        // Enable blending for smoother edges
+        pixmap.setBlending(Pixmap.Blending.None);
 
-        pixmap.setColor(new Color(0.92f, 0.92f, 0.95f, 1f));
-        pixmap.fillCircle(size / 2, size / 2, size / 2 - 30);
+        // Clear background
+        pixmap.setColor(Color.CLEAR);
+        pixmap.fill();
 
-        pixmap.setColor(new Color(0.65f, 0.65f, 0.7f, 1f));
-        for (int i = 0; i < 12; i++) {
-            pixmap.drawCircle(size / 2, size / 2, size / 2 - i);
-        }
+        int centerX = size / 2;
+        int centerY = size / 2;
+        int outerRadius = size / 2 - 2;
+        int borderWidth = 8;
+        int innerRadius = outerRadius - borderWidth;
 
-        profileTexture = new Texture(pixmap);
+        // Draw outer circle (border) - black/dark gray
+        pixmap.setColor(new Color(0.15f, 0.15f, 0.15f, 1f));
+        pixmap.fillCircle(centerX, centerY, outerRadius);
+
+        // Draw inner circle (blue fill) - this covers the center, leaving border
+        pixmap.setColor(new Color(64/255f, 95/255f, 218/255f, 1f));
+        pixmap.fillCircle(centerX, centerY, innerRadius);
+
+        levelCircleTexture = new Texture(pixmap);
         pixmap.dispose();
     }
 
@@ -76,6 +95,29 @@ public class ProfileScreen extends ScreenAdapter {
         linePixmap.fill();
         blueLineTexture = new Texture(linePixmap);
         linePixmap.dispose();
+    }
+
+    private void createProgressBarTextures() {
+        // Create progress bar background (dark gray/black)
+        Pixmap bgPixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        bgPixmap.setColor(new Color(0.2f, 0.2f, 0.22f, 1f));
+        bgPixmap.fill();
+        progressBarBackgroundTexture = new Texture(bgPixmap);
+        bgPixmap.dispose();
+
+        // Create progress bar fill (blue)
+        Pixmap fillPixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        fillPixmap.setColor(new Color(64/255f, 95/255f, 218/255f, 1f));
+        fillPixmap.fill();
+        progressBarFillTexture = new Texture(fillPixmap);
+        fillPixmap.dispose();
+
+        // Create progress bar border (black)
+        Pixmap borderPixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        borderPixmap.setColor(new Color(0.15f, 0.15f, 0.15f, 1f));
+        borderPixmap.fill();
+        progressBarBorderTexture = new Texture(borderPixmap);
+        borderPixmap.dispose();
     }
 
     @Override
@@ -96,17 +138,23 @@ public class ProfileScreen extends ScreenAdapter {
 
     @Override
     public void dispose() {
-        if (profileTexture != null) {
-            profileTexture.dispose();
-        }
         if (rowBackgroundTexture != null) {
             rowBackgroundTexture.dispose();
         }
         if (blueLineTexture != null) {
             blueLineTexture.dispose();
         }
-        if (iconsAtlas != null) {
-            iconsAtlas.dispose();
+        if (progressBarBackgroundTexture != null) {
+            progressBarBackgroundTexture.dispose();
+        }
+        if (progressBarFillTexture != null) {
+            progressBarFillTexture.dispose();
+        }
+        if (progressBarBorderTexture != null) {
+            progressBarBorderTexture.dispose();
+        }
+        if (levelCircleTexture != null) {
+            levelCircleTexture.dispose();
         }
         stage.dispose();
     }
@@ -125,38 +173,29 @@ public class ProfileScreen extends ScreenAdapter {
         float screenW = stage.getViewport().getWorldWidth();
         float screenH = stage.getViewport().getWorldHeight();
 
-        float profileSize = Math.min(screenW, screenH) * 0.32f;
         float horizontalPad = screenW * 0.05f;
         float verticalUnit = screenH * 0.015f;
 
         Table content = new Table();
         content.setFillParent(true);
         content.padBottom(game.getNavBar().getHeight() + verticalUnit);
-        content.padTop(verticalUnit * 4);
+        content.padTop(verticalUnit * 6f);
         content.padLeft(horizontalPad);
         content.padRight(horizontalPad);
         content.top();
         stage.addActor(content);
 
-        //PLAYER PROFILE IMAGE
-        Image profileImage = new Image(new TextureRegionDrawable(new TextureRegion(profileTexture)));
-        content.add(profileImage).size(profileSize).padBottom(verticalUnit * 2).padTop(verticalUnit);
-        content.row();
-
-        //PLAYER NAME LABEL
-        BitmapFont titleFont = assetManager.get(AssetDescriptors.FONT64);
-        Label.LabelStyle usernameStyle = new Label.LabelStyle(titleFont, Color.BLACK);
-        Label username = new Label("Player Name", usernameStyle);
-        username.setColor(new Color(0.15f, 0.15f, 0.15f, 1f));
-        content.add(username).padBottom(verticalUnit * 4);
-        content.row();
-
-        // STATS TITLE LABEL
+        // PROGRESS TITLE LABEL
         BitmapFont subtitleFont = assetManager.get(AssetDescriptors.FONT64);
         Label.LabelStyle statsStyle = new Label.LabelStyle(subtitleFont, Color.BLACK);
         Label statsTitle = new Label("Your progress", statsStyle);
         statsTitle.setColor(new Color(0.25f, 0.25f, 0.25f, 1f));
-        content.add(statsTitle).padBottom(verticalUnit * 2);
+        content.add(statsTitle).padBottom(verticalUnit * 5f);
+        content.row();
+
+        // LEVEL AND PROGRESS BAR
+        Table progressSection = createProgressSection(screenW - horizontalPad * 2, verticalUnit);
+        content.add(progressSection).fillX().padBottom(verticalUnit * 4f);
         content.row();
 
         // STATS CONTAINER
@@ -172,6 +211,78 @@ public class ProfileScreen extends ScreenAdapter {
         addStatRow(statsContainer, "Custom Images Completed", "0", RegionNames.STAR_ICON, screenW - horizontalPad * 2, verticalUnit);
 
         content.add(statsContainer).fillX().fillY().expand();
+    }
+
+    private Table createProgressSection(float width, float verticalUnit) {
+        float circleSize = verticalUnit * 6;
+        float borderThickness = verticalUnit * 0.2f; // Thinner border
+        float progressBarHeight = circleSize * 0.6f;
+        float progressBarWidth = width - circleSize * 0.7f;
+
+        // Main container
+        Table mainContainer = new Table();
+
+        // Calculate progress percentage
+        float progressPercent = (float) currentXP / xpForNextLevel;
+        float barInnerWidth = progressBarWidth - borderThickness * 2;
+        float fillWidth = barInnerWidth * progressPercent;
+
+        // Create the bordered progress bar
+        Table borderedBar = new Table();
+        borderedBar.setBackground(new TextureRegionDrawable(new TextureRegion(progressBarBorderTexture)));
+
+        // Inner bar with background and fill
+        Table innerBar = new Table();
+        innerBar.setBackground(new TextureRegionDrawable(new TextureRegion(progressBarBackgroundTexture)));
+
+        // Progress fill
+        Table progressFill = new Table();
+        progressFill.setBackground(new TextureRegionDrawable(new TextureRegion(progressBarFillTexture)));
+        innerBar.add(progressFill).width(fillWidth).height(progressBarHeight - borderThickness * 2).left().expandX();
+
+        // Add inner bar to bordered container
+        borderedBar.add(innerBar).width(barInnerWidth).height(progressBarHeight - borderThickness * 2)
+            .padLeft(borderThickness).padRight(borderThickness)
+            .padTop(borderThickness).padBottom(borderThickness);
+
+        // Circle with level number
+        Image circleImage = new Image(new TextureRegionDrawable(new TextureRegion(levelCircleTexture)));
+
+        BitmapFont levelFont = assetManager.get(AssetDescriptors.FONT48);
+        Label.LabelStyle levelStyle = new Label.LabelStyle(levelFont, Color.WHITE);
+        Label levelLabel = new Label(String.valueOf(currentLevel), levelStyle);
+
+        Table circleWithLabel = new Table();
+        circleWithLabel.add(levelLabel);
+
+        Table circleStack = new Table();
+        circleStack.stack(circleImage, circleWithLabel);
+
+        Table visualStack = new Table();
+        visualStack.left();
+
+        Table barContainer = new Table();
+        barContainer.left();
+        barContainer.add(borderedBar).width(progressBarWidth).height(progressBarHeight).left()
+            .padLeft(circleSize * 0.7f);
+
+        Table circleContainer = new Table();
+        circleContainer.left();
+        circleContainer.add(circleStack).size(circleSize).left();
+
+        visualStack.stack(barContainer, circleContainer);
+
+        mainContainer.add(visualStack).left().fillX();
+        mainContainer.row();
+
+        // XP label below
+        BitmapFont xpFont = assetManager.get(AssetDescriptors.FONT32);
+        Label.LabelStyle xpStyle = new Label.LabelStyle(xpFont, Color.BLACK);
+        Label xpLabel = new Label(currentXP + " / " + xpForNextLevel + " XP", xpStyle);
+        xpLabel.setColor(new Color(0.45f, 0.45f, 0.5f, 1f));
+        mainContainer.add(xpLabel).right().padRight(progressBarWidth * 0.01f).padTop(0f);
+
+        return mainContainer;
     }
 
     private void addStatRow(Table table, String statName, String statValue, String iconRegionName, float width, float verticalUnit) {
