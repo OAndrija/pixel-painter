@@ -33,34 +33,47 @@ public class ColoringGame extends Game {
 
     @Override
     public void create() {
-        batch = new SpriteBatch();
-        viewport = new ScreenViewport();
-        assetManager = new AssetManager();
+        try {
+            batch = new SpriteBatch();
+            viewport = new ScreenViewport();
+            assetManager = new AssetManager();
 
-        assetManager.load(AssetDescriptors.INTRO);
-        assetManager.load(AssetDescriptors.GAMEPLAY);
-        assetManager.load(AssetDescriptors.SKIN);
-        assetManager.load(AssetDescriptors.ICON);
+            try {
+                assetManager.load(AssetDescriptors.INTRO);
+                assetManager.load(AssetDescriptors.GAMEPLAY);
+                assetManager.load(AssetDescriptors.SKIN);
+                assetManager.load(AssetDescriptors.ICON);
+                assetManager.load(AssetDescriptors.ICONS_PROFILE);
 
-        assetManager.load(AssetDescriptors.FONT16);
-        assetManager.load(AssetDescriptors.FONT32);
-        assetManager.load(AssetDescriptors.FONT48);
-        assetManager.load(AssetDescriptors.FONT64);
+                assetManager.load(AssetDescriptors.FONT16);
+                assetManager.load(AssetDescriptors.FONT32);
+                assetManager.load(AssetDescriptors.FONT48);
+                assetManager.load(AssetDescriptors.FONT64);
 
-        assetManager.finishLoading();
+                assetManager.finishLoading();
+            } catch (Exception e) {
+                Gdx.app.error("ColoringGame", "Error loading assets: " + e.getMessage(), e);
 
-        navStage = new Stage(viewport, batch);
-        navBar = new BottomNavBar(this);
-        navStage.addActor(navBar);
+                return;
+            }
 
-        multiplexer = new InputMultiplexer();
-        Gdx.input.setInputProcessor(multiplexer);
+            navStage = new Stage(viewport, batch);
+            navBar = new BottomNavBar(this);
+            navStage.addActor(navBar);
 
-        galleryScreen = new GalleryScreen(this);
-        libraryScreen = new LibraryScreen(this);
-        profileScreen = new ProfileScreen(this);
+            multiplexer = new InputMultiplexer();
+            Gdx.input.setInputProcessor(multiplexer);
 
-        setScreen(new IntroScreen(this));
+            galleryScreen = new GalleryScreen(this);
+            libraryScreen = new LibraryScreen(this);
+            profileScreen = new ProfileScreen(this);
+
+            setScreen(new IntroScreen(this));
+
+        } catch (Exception e) {
+            Gdx.app.error("ColoringGame", "Fatal error during initialization: " + e.getMessage(), e);
+            Gdx.app.exit();
+        }
     }
 
     @Override

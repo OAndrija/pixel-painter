@@ -32,14 +32,14 @@ library_selected
   orig: 512, 512
   offset: 0, 0
   index: -1
-settings
+profile
   rotate: false
   xy: 516, 516
   size: 512, 512
   orig: 512, 512
   offset: 0, 0
   index: -1
-settings_selected
+profile_selected
   rotate: false
   xy: 1030, 1030
   size: 512, 512

@@ -16,8 +16,15 @@ public class RegionNames {
     public static final String GALLERY_SELECTED_ICON = "gallery_selected";
     public static final String LIBRARY_ICON = "library";
     public static final String LIBRARY_SELECTED_ICON = "library_selected";
+    public static final String PROFILE_ICON = "profile";
+    public static final String PROFILE_SELECTED_ICON = "profile_selected";
+
+    public static final String HOURGLASS_ICON = "hourglass";
+    public static final String CHECKMARK_ICON = "checkmark";
+    public static final String STAR_ICON = "star";
     public static final String SETTINGS_ICON = "settings";
-    public static final String SETTINGS_SELECTED_ICON = "settings_selected";
+    public static final String PALLETE_ICON = "pallete";
+
 
     private RegionNames() {
     }

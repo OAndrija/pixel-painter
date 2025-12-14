@@ -35,11 +35,9 @@ public class LibraryScreen extends ScreenAdapter {
 
     @Override
     public void show() {
-        // Highlight correct tab
-        game.getNavBar().setTab(BottomNavBar.Tab.LIBRARY);
+        game.getNavBar().setTab(BottomNavBar.Tab.LIBRARY);  // Highlight correct tab
 
         setInput();
-
         buildUI();
     }
 

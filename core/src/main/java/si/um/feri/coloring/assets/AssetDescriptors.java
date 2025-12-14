@@ -16,6 +16,9 @@ public class AssetDescriptors {
     public static final AssetDescriptor<TextureAtlas> ICON =
         new AssetDescriptor<>(AssetPaths.ICONS_SPRITESHEET, TextureAtlas.class);
 
+    public static final AssetDescriptor<TextureAtlas> ICONS_PROFILE =
+        new AssetDescriptor<>(AssetPaths.ICONS_PROFILE_SPRITESHEET, TextureAtlas.class);
+
     public static final AssetDescriptor<Skin> SKIN =
         new AssetDescriptor<>(AssetPaths.SKIN, Skin.class);
 

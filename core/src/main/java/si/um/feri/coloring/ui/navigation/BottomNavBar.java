@@ -23,10 +23,6 @@ public class BottomNavBar extends Table {
 
     public enum Tab {GALLERY, LIBRARY, SETTINGS}
 
-    private static final int NAVBAR_HEIGHT = 200;
-    private static final int ICON_UNSELECTED = 65;
-    private static final int ICON_SELECTED = 77;
-
     private ImageTextButton galleryBtn;
     private ImageTextButton libraryBtn;
     private ImageTextButton settingsBtn;
@@ -37,9 +33,22 @@ public class BottomNavBar extends Table {
     private final ColoringGame game;
     private final AssetManager assetManager;
 
+    // Responsive sizes
+    private final float navbarHeight;
+    private final float iconUnselected;
+    private final float iconSelected;
+    private final float verticalPad;
+
     public BottomNavBar(ColoringGame game) {
         this.game = game;
         this.assetManager = game.getAssetManager();
+
+        // Calculate responsive sizes based on screen height
+        float screenH = Gdx.graphics.getHeight();
+        this.navbarHeight = screenH * 0.08f; // 8% of screen height
+        this.iconUnselected = navbarHeight * 0.32f;
+        this.iconSelected = navbarHeight * 0.38f;
+        this.verticalPad = navbarHeight * 0.025f;
 
         setupTable();
         createBorder();
@@ -48,7 +57,7 @@ public class BottomNavBar extends Table {
         buildUI();
         createUnderline();
 
-        setSize(Gdx.graphics.getWidth(), NAVBAR_HEIGHT);
+        setSize(Gdx.graphics.getWidth(), navbarHeight);
         setPosition(0, 0);
 
         invalidateHierarchy();
@@ -70,7 +79,6 @@ public class BottomNavBar extends Table {
         setBackground(new TextureRegionDrawable(bg));
     }
 
-
     private void createBorder() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pixmap.setColor(Color.LIGHT_GRAY);
@@ -90,8 +98,6 @@ public class BottomNavBar extends Table {
         galleryBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
-                Gdx.app.log("NAV", "Switching to GALLERY — reused instance: "
-                    + game.getGalleryScreen());
                 game.setScreen(game.getGalleryScreen());
             }
         });
@@ -99,8 +105,6 @@ public class BottomNavBar extends Table {
         libraryBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
-                Gdx.app.log("NAV", "Switching to LIBRARY — reused instance: "
-                    + game.getLibraryScreen());
                 game.setScreen(game.getLibraryScreen());
             }
         });
@@ -108,8 +112,6 @@ public class BottomNavBar extends Table {
         settingsBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
-                Gdx.app.log("NAV", "Switching to SETTINGS — reused instance: "
-                    + game.getProfileScreen());
                 game.setScreen(game.getProfileScreen());
             }
         });
@@ -123,16 +125,15 @@ public class BottomNavBar extends Table {
             .colspan(3)
             .row();
 
-// Row 2: buttons — THIS ROW MUST EXPAND
-        add(galleryBtn).expandX().expandY().fillX().bottom().pad(5);
-        add(libraryBtn).expandX().expandY().fillX().bottom().pad(5);
-        add(settingsBtn).expandX().expandY().fillX().bottom().pad(5);
+        add(galleryBtn).expandX().expandY().fillX().bottom().pad(verticalPad);
+        add(libraryBtn).expandX().expandY().fillX().bottom().pad(verticalPad);
+        add(settingsBtn).expandX().expandY().fillX().bottom().pad(verticalPad);
     }
 
     private void createButtons() {
         galleryBtn = createNavButton("Gallery", RegionNames.GALLERY_ICON, RegionNames.GALLERY_SELECTED_ICON);
         libraryBtn = createNavButton("Store", RegionNames.LIBRARY_ICON, RegionNames.LIBRARY_SELECTED_ICON);
-        settingsBtn = createNavButton("Profile", RegionNames.SETTINGS_ICON, RegionNames.SETTINGS_SELECTED_ICON);
+        settingsBtn = createNavButton("Profile", RegionNames.PROFILE_ICON, RegionNames.PROFILE_SELECTED_ICON);
     }
 
     private ImageTextButton createNavButton(String text, String iconUpName, String iconSelectedName) {
@@ -141,15 +142,20 @@ public class BottomNavBar extends Table {
 
         btn.clearChildren();
 
+        float iconTopPad = navbarHeight * 0.10f;
+        float iconBottomPad = navbarHeight * 0.03f;
+        float labelTopPad = navbarHeight * 0.03f;
+        float labelBottomPad = navbarHeight * 0.27f;
+
         btn.add(btn.getImage())
-            .size(ICON_UNSELECTED)
-            .padTop(20)
-            .padBottom(6)
+            .size(iconUnselected)
+            .padTop(iconTopPad)
+            .padBottom(iconBottomPad)
             .row();
 
         btn.add(btn.getLabel())
-            .padTop(6)
-            .padBottom(55)
+            .padTop(labelTopPad)
+            .padBottom(labelBottomPad)
             .center();
 
         return btn;
@@ -228,7 +234,7 @@ public class BottomNavBar extends Table {
 
         Cell<?> cell = btn.getCell(btn.getImage());
         if (cell != null) {
-            int size = selected ? ICON_SELECTED : ICON_UNSELECTED;
+            float size = selected ? iconSelected : iconUnselected;
             cell.size(size, size);
         }
 
