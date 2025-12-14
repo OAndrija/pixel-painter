@@ -10,11 +10,10 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Stage;
-import com.badlogic.gdx.scenes.scene2d.ui.Image;
-import com.badlogic.gdx.scenes.scene2d.ui.Label;
-import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
-import com.badlogic.gdx.scenes.scene2d.ui.Table;
+import com.badlogic.gdx.scenes.scene2d.ui.*;
+import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.ScreenUtils;
 
@@ -362,14 +361,16 @@ public class ProfileScreen extends ScreenAdapter {
         header.padLeft(horizontalPad);
         header.padRight(horizontalPad);
 
-        // Left side - XP label with circular background
+        // ================= LEFT: XP PILL =================
         BitmapFont xpFont = assetManager.get(AssetDescriptors.FONT32);
         Label.LabelStyle xpStyle = new Label.LabelStyle(xpFont, Color.BLACK);
         Label xpLabel = new Label(currentXP + " / " + xpForNextLevel + " XP", xpStyle);
         xpLabel.setColor(new Color(0.35f, 0.35f, 0.4f, 1f));
 
-        // Create pill background for XP label
-        Image xpBackground = new Image(new TextureRegionDrawable(new TextureRegion(pillBackgroundTexture)));
+        Image xpBackground = new Image(
+            new TextureRegionDrawable(new TextureRegion(pillBackgroundTexture))
+        );
+
         float xpBackgroundHeight = verticalUnit * 3.5f;
         float xpBackgroundWidth  = verticalUnit * 9f;
 
@@ -379,29 +380,43 @@ public class ProfileScreen extends ScreenAdapter {
         Table xpStack = new Table();
         xpStack.stack(xpBackground, xpContainer);
 
-        // Right side - Settings icon with circular background
         TextureRegion settingsIcon = iconsAtlas.findRegion(RegionNames.SETTINGS_ICON);
         Image settingsImage = new Image(settingsIcon);
+
         float iconSize = verticalUnit * 2f;
+        float settingsBackgroundSize = verticalUnit * 2.5f;
 
-        Image settingsBackground = new Image(new TextureRegionDrawable(new TextureRegion(circularBackgroundTexture)));
-        float settingsBackgroundSize = verticalUnit * 3.5f;
+        TextureRegionDrawable settingsBgDrawable =
+            new TextureRegionDrawable(new TextureRegion(circularBackgroundTexture));
 
-        Table settingsContainer = new Table();
-        settingsContainer.add(settingsImage).size(iconSize);
+        Button.ButtonStyle settingsStyle = new Button.ButtonStyle();
+        settingsStyle.up   = settingsBgDrawable;
+        settingsStyle.down = settingsBgDrawable;
+        settingsStyle.over = settingsBgDrawable;
 
-        Table settingsStack = new Table();
-        settingsStack.stack(settingsBackground, settingsContainer);
+        Button settingsButton = new Button(settingsStyle);
+        settingsButton.add(settingsImage).size(iconSize);
 
-        // Add to header
+        settingsButton.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent event, float x, float y) {
+                game.setScreen(game.getSettingsScreen());
+            }
+        });
+
+        // ================= ADD TO HEADER =================
         header.add(xpStack)
             .size(xpBackgroundWidth, xpBackgroundHeight)
             .left()
             .expandX();
-        header.add(settingsStack).size(settingsBackgroundSize).right();
+
+        header.add(settingsButton)
+            .size(settingsBackgroundSize)
+            .right();
 
         return header;
     }
+
 
     private Table createProgressSection(float width, float verticalUnit) {
         float circleSize = verticalUnit * 6;

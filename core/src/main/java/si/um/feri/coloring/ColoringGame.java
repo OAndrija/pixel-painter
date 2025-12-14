@@ -6,11 +6,8 @@ import com.badlogic.gdx.assets.AssetManager;
 
 import com.badlogic.gdx.utils.viewport.Viewport;
 import si.um.feri.coloring.assets.AssetDescriptors;
+import si.um.feri.coloring.screen.*;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
-import si.um.feri.coloring.screen.GalleryScreen;
-import si.um.feri.coloring.screen.IntroScreen;
-import si.um.feri.coloring.screen.LibraryScreen;
-import si.um.feri.coloring.screen.ProfileScreen;
 
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -29,6 +26,8 @@ public class ColoringGame extends Game {
     private GalleryScreen galleryScreen;
     private LibraryScreen libraryScreen;
     private ProfileScreen profileScreen;
+
+    private SettingsScreen settingsScreen;
 
 
     @Override
@@ -67,6 +66,7 @@ public class ColoringGame extends Game {
             galleryScreen = new GalleryScreen(this);
             libraryScreen = new LibraryScreen(this);
             profileScreen = new ProfileScreen(this);
+            settingsScreen = new SettingsScreen(this);
 
             setScreen(new IntroScreen(this));
 
@@ -87,6 +87,7 @@ public class ColoringGame extends Game {
         galleryScreen.dispose();
         libraryScreen.dispose();
         profileScreen.dispose();
+        settingsScreen.dispose();
     }
 
     @Override
@@ -97,6 +98,8 @@ public class ColoringGame extends Game {
     public GalleryScreen getGalleryScreen() { return galleryScreen; }
     public LibraryScreen getLibraryScreen() { return libraryScreen; }
     public ProfileScreen getProfileScreen() { return profileScreen; }
+
+    public SettingsScreen getSettingsScreen() { return settingsScreen; }
     public BottomNavBar getNavBar() { return navBar; }
     public InputMultiplexer getMultiplexer() { return multiplexer; }
     public Viewport getViewport() { return viewport; }
