@@ -20,6 +20,8 @@ import si.um.feri.coloring.assets.AssetDescriptors;
 
 public class SettingsScreen extends ScreenAdapter {
 
+    private static final String TAG = SettingsScreen.class.getSimpleName();
+
     private final ColoringGame game;
     private final Stage stage;
     private final AssetManager assetManager;
@@ -49,6 +51,7 @@ public class SettingsScreen extends ScreenAdapter {
 
         // Initialize preferences
         preferences = Gdx.app.getPreferences("ColoringGameSettings");
+        Gdx.app.log(TAG, "Preferences initialized");
 
         createPillBackground();
         createContainerBackground();
@@ -95,6 +98,7 @@ public class SettingsScreen extends ScreenAdapter {
 
     @Override
     public void show() {
+        Gdx.app.log(TAG, "Screen shown - loading preferences");
         game.getNavBar().setVisible(false);
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
 
@@ -157,6 +161,7 @@ public class SettingsScreen extends ScreenAdapter {
             @Override
             public boolean keyDown(InputEvent event, int keycode) {
                 if (keycode == Input.Keys.BACK) {
+                    Gdx.app.log(TAG, "Android BACK pressed - saving preferences");
                     savePreferences();
                     game.setScreen(game.getProfileScreen());
                     return true;
@@ -222,7 +227,9 @@ public class SettingsScreen extends ScreenAdapter {
         // CHECKBOX
         CheckBox checkBox = new CheckBox("", skin);
         // Load saved preference (default to true if not set)
-        checkBox.setChecked(preferences.getBoolean(prefKey, true));
+        boolean isChecked = preferences.getBoolean(prefKey, true);
+        checkBox.setChecked(isChecked);
+        Gdx.app.log(TAG, "Loaded preference: " + prefKey + " = " + isChecked);
 
         // Make checkbox bigger by scaling the entire widget
         float checkboxScale = 2.0f;
@@ -284,7 +291,6 @@ public class SettingsScreen extends ScreenAdapter {
         backStack.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
-                savePreferences();
                 game.setScreen(game.getProfileScreen());
             }
         });
@@ -302,16 +308,28 @@ public class SettingsScreen extends ScreenAdapter {
     // ================= PREFERENCES =================
 
     private void savePreferences() {
+        Gdx.app.log(TAG, "=== Saving preferences ===");
+
         if (menuMusicCheckBox != null) {
-            preferences.putBoolean(PREF_MENU_MUSIC, menuMusicCheckBox.isChecked());
+            boolean value = menuMusicCheckBox.isChecked();
+            preferences.putBoolean(PREF_MENU_MUSIC, value);
+            Gdx.app.log(TAG, "Saved: " + PREF_MENU_MUSIC + " = " + value);
         }
+
         if (gameplayMusicCheckBox != null) {
-            preferences.putBoolean(PREF_GAMEPLAY_MUSIC, gameplayMusicCheckBox.isChecked());
+            boolean value = gameplayMusicCheckBox.isChecked();
+            preferences.putBoolean(PREF_GAMEPLAY_MUSIC, value);
+            Gdx.app.log(TAG, "Saved: " + PREF_GAMEPLAY_MUSIC + " = " + value);
         }
+
         if (completionSoundCheckBox != null) {
-            preferences.putBoolean(PREF_COMPLETION_SOUND, completionSoundCheckBox.isChecked());
+            boolean value = completionSoundCheckBox.isChecked();
+            preferences.putBoolean(PREF_COMPLETION_SOUND, value);
+            Gdx.app.log(TAG, "Saved: " + PREF_COMPLETION_SOUND + " = " + value);
         }
+
         preferences.flush();
+        Gdx.app.log(TAG, "Preferences flushed to disk");
     }
 
     // ================= RENDER =================
@@ -325,6 +343,7 @@ public class SettingsScreen extends ScreenAdapter {
 
     @Override
     public void hide() {
+        Gdx.app.log(TAG, "Screen hidden - saving preferences");
         savePreferences();
         game.getNavBar().setVisible(true);
         Gdx.input.setCatchKey(Input.Keys.BACK, false);
@@ -332,6 +351,7 @@ public class SettingsScreen extends ScreenAdapter {
 
     @Override
     public void dispose() {
+        Gdx.app.log(TAG, "Screen disposed");
         if (pillBackgroundTexture != null) pillBackgroundTexture.dispose();
         if (containerBackgroundTexture != null) containerBackgroundTexture.dispose();
         if (separatorTexture != null) separatorTexture.dispose();

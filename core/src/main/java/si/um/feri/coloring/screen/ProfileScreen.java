@@ -20,9 +20,13 @@ import com.badlogic.gdx.utils.ScreenUtils;
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.assets.RegionNames;
+import si.um.feri.coloring.common.GameManager;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
 
 public class ProfileScreen extends ScreenAdapter {
+
+    private static final String TAG = ProfileScreen.class.getSimpleName();
+
     private final ColoringGame game;
     private final Stage stage;
     private final AssetManager assetManager;
@@ -57,6 +61,8 @@ public class ProfileScreen extends ScreenAdapter {
         createContainerBackground();
         createCircularBackground();
         createPillBackground();
+
+        Gdx.app.log(TAG, "ProfileScreen created");
     }
 
     private void createContainerBackground() {
@@ -180,6 +186,17 @@ public class ProfileScreen extends ScreenAdapter {
 
     @Override
     public void show() {
+        Gdx.app.log(TAG, "=== ProfileScreen shown - loading progress ===");
+
+        // Reload progress from disk to ensure we have the latest data
+        GameManager.INSTANCE.reloadProgress();
+
+        // Log loaded values
+        Gdx.app.log(TAG, "Pixels Colored: " + GameManager.INSTANCE.getPixelsColored());
+        Gdx.app.log(TAG, "Time Coloring: " + GameManager.INSTANCE.getTimeSpentColoring() + " seconds");
+        Gdx.app.log(TAG, "Images Completed: " + GameManager.INSTANCE.getImagesCompleted());
+        Gdx.app.log(TAG, "Custom Images Completed: " + GameManager.INSTANCE.getCustomImagesCompleted());
+
         game.getNavBar().setTab(BottomNavBar.Tab.SETTINGS);
         setInput();
         buildUI();
@@ -196,6 +213,8 @@ public class ProfileScreen extends ScreenAdapter {
 
     @Override
     public void dispose() {
+        Gdx.app.log(TAG, "ProfileScreen disposed");
+
         if (rowBackgroundTexture != null) {
             rowBackgroundTexture.dispose();
         }
@@ -316,17 +335,38 @@ public class ProfileScreen extends ScreenAdapter {
         Table statsContainer = new Table();
         statsContainer.defaults().fillX();
 
-        addStatRow(statsContainer, "Pixels Colored", "0", RegionNames.PALLETE_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
+        // Get values from GameManager
+        int pixelsColored = GameManager.INSTANCE.getPixelsColored();
+        int timeSpentSeconds = GameManager.INSTANCE.getTimeSpentColoring();
+        int imagesCompleted = GameManager.INSTANCE.getImagesCompleted();
+        int customImagesCompleted = GameManager.INSTANCE.getCustomImagesCompleted();
+
+        // Format time as hours and minutes
+        int hours = timeSpentSeconds / 3600;
+        int minutes = (timeSpentSeconds % 3600) / 60;
+        String timeString = hours + "h " + minutes + "m";
+
+        Gdx.app.log(TAG, "Displaying stats in UI:");
+        Gdx.app.log(TAG, "  Pixels: " + pixelsColored);
+        Gdx.app.log(TAG, "  Time: " + timeString + " (" + timeSpentSeconds + " seconds)");
+        Gdx.app.log(TAG, "  Images: " + imagesCompleted);
+        Gdx.app.log(TAG, "  Custom: " + customImagesCompleted);
+
+        addStatRow(statsContainer, "Pixels Colored", String.valueOf(pixelsColored),
+            RegionNames.PALLETE_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
         statsContainer.row();
-        addStatRow(statsContainer, "Time Coloring", "0h 0m", RegionNames.HOURGLASS_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
+
+        addStatRow(statsContainer, "Time Coloring", timeString,
+            RegionNames.HOURGLASS_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
         statsContainer.row();
-        addStatRow(statsContainer, "Images Completed", "0", RegionNames.CHECKMARK_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
+
+        addStatRow(statsContainer, "Images Completed", String.valueOf(imagesCompleted),
+            RegionNames.CHECKMARK_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
         statsContainer.row();
-        addStatRow(statsContainer, "Custom Images Completed", "0", RegionNames.STAR_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
+
+        addStatRow(statsContainer, "Custom Images Completed", String.valueOf(customImagesCompleted),
+            RegionNames.STAR_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
         statsContainer.row();
-        addStatRow(statsContainer, "Custom Images Completed", "0", RegionNames.STAR_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
-        statsContainer.row();
-        addStatRow(statsContainer, "Custom Images Completed", "0", RegionNames.STAR_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
 
         statsOuterContainer.add(statsContainer).fillX().padBottom(verticalUnit * 2f);
 
@@ -400,6 +440,7 @@ public class ProfileScreen extends ScreenAdapter {
         settingsButton.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
+                Gdx.app.log(TAG, "Settings button clicked");
                 game.setScreen(game.getSettingsScreen());
             }
         });
