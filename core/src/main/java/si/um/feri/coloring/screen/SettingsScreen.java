@@ -1,9 +1,6 @@
 package si.um.feri.coloring.screen;
 
-import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input;
-import com.badlogic.gdx.InputMultiplexer;
-import com.badlogic.gdx.ScreenAdapter;
+import com.badlogic.gdx.*;
 import com.badlogic.gdx.assets.AssetManager;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
@@ -12,9 +9,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.Stage;
-import com.badlogic.gdx.scenes.scene2d.ui.Image;
-import com.badlogic.gdx.scenes.scene2d.ui.Label;
-import com.badlogic.gdx.scenes.scene2d.ui.Table;
+import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.ScreenUtils;
@@ -30,8 +25,21 @@ public class SettingsScreen extends ScreenAdapter {
     private final AssetManager assetManager;
     private final Viewport viewport;
 
+    private Preferences preferences;
+
     private Texture pillBackgroundTexture;
-    private Texture circularBackgroundTexture;
+    private Texture containerBackgroundTexture;
+    private Texture separatorTexture;
+
+    // Preference keys
+    private static final String PREF_MENU_MUSIC = "menu_music";
+    private static final String PREF_GAMEPLAY_MUSIC = "gameplay_music";
+    private static final String PREF_COMPLETION_SOUND = "completion_sound";
+
+    // CheckBox references to save their state
+    private CheckBox menuMusicCheckBox;
+    private CheckBox gameplayMusicCheckBox;
+    private CheckBox completionSoundCheckBox;
 
     public SettingsScreen(ColoringGame game) {
         this.game = game;
@@ -39,24 +47,21 @@ public class SettingsScreen extends ScreenAdapter {
         this.viewport = game.getViewport();
         this.stage = new Stage(viewport, game.getBatch());
 
-        createCircularBackground();
+        // Initialize preferences
+        preferences = Gdx.app.getPreferences("ColoringGameSettings");
+
         createPillBackground();
+        createContainerBackground();
+        createSeparator();
     }
 
     // ================= BACKGROUNDS =================
 
-    private void createCircularBackground() {
-        int size = 90;
-        Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
-        pixmap.setBlending(Pixmap.Blending.None);
-
-        pixmap.setColor(Color.CLEAR);
-        pixmap.fill();
-
+    private void createContainerBackground() {
+        Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pixmap.setColor(Color.WHITE);
-        pixmap.fillCircle(size / 2, size / 2, size / 2);
-
-        circularBackgroundTexture = new Texture(pixmap);
+        pixmap.fill();
+        containerBackgroundTexture = new Texture(pixmap);
         pixmap.dispose();
     }
 
@@ -66,8 +71,6 @@ public class SettingsScreen extends ScreenAdapter {
         int radius = height / 2;
 
         Pixmap pixmap = new Pixmap(width, height, Pixmap.Format.RGBA8888);
-        pixmap.setBlending(Pixmap.Blending.None);
-
         pixmap.setColor(Color.CLEAR);
         pixmap.fill();
 
@@ -77,6 +80,14 @@ public class SettingsScreen extends ScreenAdapter {
         pixmap.fillCircle(width - radius, radius, radius);
 
         pillBackgroundTexture = new Texture(pixmap);
+        pixmap.dispose();
+    }
+
+    private void createSeparator() {
+        Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        pixmap.setColor(new Color(0.85f, 0.85f, 0.88f, 1f));
+        pixmap.fill();
+        separatorTexture = new Texture(pixmap);
         pixmap.dispose();
     }
 
@@ -109,31 +120,143 @@ public class SettingsScreen extends ScreenAdapter {
         float horizontalPad = screenW * 0.03f;
         float verticalUnit = screenH * 0.015f;
 
-        // HEADER (same style as Profile)
+        float sectionWidth = screenW - (horizontalPad * 2f);
+
+        // HEADER
         Table header = createHeader(horizontalPad, verticalUnit);
         stage.addActor(header);
 
-        // CONTENT
+        // ================= SCROLL CONTENT =================
         Table content = new Table();
-        content.setFillParent(true);
-        content.padTop(verticalUnit * 6f);
-        stage.addActor(content);
+        content.top();
+        content.defaults().expandX().fillX();
 
-        BitmapFont font = assetManager.get(AssetDescriptors.FONT48);
-        Label label = new Label("Settings content goes here", new Label.LabelStyle(font, Color.BLACK));
-        content.add(label);
+        addSettingsSection(content, "Sounds", sectionWidth, verticalUnit);
+        content.row();
+        addSettingsSection(content, "Vibrations", sectionWidth, verticalUnit);
+        content.row();
+        addSettingsSection(content, "Gameplay", sectionWidth, verticalUnit);
+
+        ScrollPane scrollPane = new ScrollPane(content);
+        scrollPane.setScrollingDisabled(true, false);
+        scrollPane.setFadeScrollBars(false);
+        scrollPane.setOverscroll(false, true);
+        scrollPane.setSmoothScrolling(true);
+
+        Table container = new Table();
+        container.setFillParent(true);
+        container.padTop(verticalUnit * 6f);
+        container.padLeft(horizontalPad);
+        container.padRight(horizontalPad);
+        container.add(scrollPane).expand().fill();
+
+        stage.addActor(container);
 
         // Android BACK
         stage.addListener(new InputListener() {
             @Override
             public boolean keyDown(InputEvent event, int keycode) {
                 if (keycode == Input.Keys.BACK) {
+                    savePreferences();
                     game.setScreen(game.getProfileScreen());
                     return true;
                 }
                 return false;
             }
         });
+    }
+
+    private void addSettingsSection(Table parent, String title, float width, float verticalUnit) {
+        BitmapFont titleFont = assetManager.get(AssetDescriptors.FONT64);
+        Label.LabelStyle titleStyle = new Label.LabelStyle(titleFont, Color.BLACK);
+
+        Table container = new Table();
+        container.setBackground(new TextureRegionDrawable(containerBackgroundTexture));
+
+        Label titleLabel = new Label(title, titleStyle);
+        titleLabel.setColor(new Color(0.25f, 0.25f, 0.25f, 1f));
+
+        container.add(titleLabel)
+            .expandX()
+            .center()
+            .padTop(verticalUnit * 2f)
+            .padBottom(verticalUnit * 2f);
+        container.row();
+
+        // Add separator after title
+        Image separator1 = new Image(separatorTexture);
+        container.add(separator1).height(1).fillX().padLeft(verticalUnit * 2f).padRight(verticalUnit * 2f);
+        container.row();
+
+        // Set defaults AFTER adding the title
+        container.defaults().fillX();
+
+        if (title.equals("Sounds")) {
+            Skin skin = assetManager.get(AssetDescriptors.SKIN);
+
+            menuMusicCheckBox = addSettingRow(container, skin, "Play menu music", verticalUnit, PREF_MENU_MUSIC);
+            addSeparator(container, verticalUnit);
+
+            gameplayMusicCheckBox = addSettingRow(container, skin, "Play gameplay music", verticalUnit, PREF_GAMEPLAY_MUSIC);
+            addSeparator(container, verticalUnit);
+
+            completionSoundCheckBox = addSettingRow(container, skin, "Sound effect when complete", verticalUnit, PREF_COMPLETION_SOUND);
+        }
+
+        parent.add(container)
+            .width(width)
+            .expandX()
+            .fillX()
+            .padBottom(verticalUnit);
+    }
+
+    private CheckBox addSettingRow(Table parent, Skin skin, String text, float verticalUnit, String prefKey) {
+        Table row = new Table();
+
+        // LABEL
+        BitmapFont font = assetManager.get(AssetDescriptors.FONT32);
+        Label.LabelStyle labelStyle = new Label.LabelStyle(font, Color.BLACK);
+        Label label = new Label(text, labelStyle);
+        label.setColor(new Color(0.35f, 0.35f, 0.4f, 1f));
+
+        // CHECKBOX
+        CheckBox checkBox = new CheckBox("", skin);
+        // Load saved preference (default to true if not set)
+        checkBox.setChecked(preferences.getBoolean(prefKey, true));
+
+        // Make checkbox bigger by scaling the entire widget
+        float checkboxScale = 2.0f;
+        checkBox.setTransform(true);
+        checkBox.setScale(checkboxScale);
+
+        row.add(label)
+            .expandX()
+            .left()
+            .padLeft(verticalUnit * 2f);
+
+        row.add(checkBox)
+            .padRight(verticalUnit * 2f);
+
+        parent.add(row)
+            .expandX()
+            .fillX()
+            .height(verticalUnit * 5f);
+
+        parent.row();
+
+        return checkBox;
+    }
+
+    private void addSeparator(Table parent, float verticalUnit) {
+        Image separator = new Image(separatorTexture);
+        parent.add(separator)
+            .height(2)
+            .fillX()
+            .padLeft(verticalUnit * 2f)
+            .padRight(verticalUnit * 2f)
+            .padTop(verticalUnit)
+            .padBottom(verticalUnit);
+        parent.row();
     }
 
     private Table createHeader(float horizontalPad, float verticalUnit) {
@@ -144,7 +267,6 @@ public class SettingsScreen extends ScreenAdapter {
         header.padLeft(horizontalPad);
         header.padRight(horizontalPad);
 
-        // ===== LEFT: BACK PILL =====
         BitmapFont font = assetManager.get(AssetDescriptors.FONT32);
         Label.LabelStyle style = new Label.LabelStyle(font, Color.BLACK);
 
@@ -162,22 +284,34 @@ public class SettingsScreen extends ScreenAdapter {
         backStack.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
+                savePreferences();
                 game.setScreen(game.getProfileScreen());
             }
         });
 
-        float pillHeight = verticalUnit * 3.5f;
-        float pillWidth  = verticalUnit * 9f;
-
-        // Right side intentionally empty (for symmetry)
         header.add(backStack)
-            .size(pillWidth, pillHeight)
+            .size(verticalUnit * 9f, verticalUnit * 3.5f)
             .left()
             .expandX();
 
-        header.add().size(pillHeight).right();
+        header.add().size(verticalUnit * 3.5f).right();
 
         return header;
+    }
+
+    // ================= PREFERENCES =================
+
+    private void savePreferences() {
+        if (menuMusicCheckBox != null) {
+            preferences.putBoolean(PREF_MENU_MUSIC, menuMusicCheckBox.isChecked());
+        }
+        if (gameplayMusicCheckBox != null) {
+            preferences.putBoolean(PREF_GAMEPLAY_MUSIC, gameplayMusicCheckBox.isChecked());
+        }
+        if (completionSoundCheckBox != null) {
+            preferences.putBoolean(PREF_COMPLETION_SOUND, completionSoundCheckBox.isChecked());
+        }
+        preferences.flush();
     }
 
     // ================= RENDER =================
@@ -191,6 +325,7 @@ public class SettingsScreen extends ScreenAdapter {
 
     @Override
     public void hide() {
+        savePreferences();
         game.getNavBar().setVisible(true);
         Gdx.input.setCatchKey(Input.Keys.BACK, false);
     }
@@ -198,7 +333,8 @@ public class SettingsScreen extends ScreenAdapter {
     @Override
     public void dispose() {
         if (pillBackgroundTexture != null) pillBackgroundTexture.dispose();
-        if (circularBackgroundTexture != null) circularBackgroundTexture.dispose();
+        if (containerBackgroundTexture != null) containerBackgroundTexture.dispose();
+        if (separatorTexture != null) separatorTexture.dispose();
         stage.dispose();
     }
 }

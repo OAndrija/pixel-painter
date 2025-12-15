@@ -261,7 +261,7 @@ public class ProfileScreen extends ScreenAdapter {
         Label.LabelStyle statsStyle = new Label.LabelStyle(subtitleFont, Color.BLACK);
         Label progressTitle = new Label("Your progress", statsStyle);
         progressTitle.setColor(new Color(0.25f, 0.25f, 0.25f, 1f));
-        progressContainer.add(progressTitle).padTop(verticalUnit * 2f).padBottom(verticalUnit);
+        progressContainer.add(progressTitle).padTop(verticalUnit * 2f).padBottom(verticalUnit * 2f);
         progressContainer.row();
 
         // LEVEL AND PROGRESS BAR
@@ -479,13 +479,6 @@ public class ProfileScreen extends ScreenAdapter {
 
         mainContainer.add(visualStack).left().fillX();
         mainContainer.row();
-
-        // XP label below
-        BitmapFont xpFont = assetManager.get(AssetDescriptors.FONT32);
-        Label.LabelStyle xpStyle = new Label.LabelStyle(xpFont, Color.BLACK);
-        Label xpLabel = new Label(currentXP + " / " + xpForNextLevel + " XP", xpStyle);
-        xpLabel.setColor(new Color(0.45f, 0.45f, 0.5f, 1f));
-        mainContainer.add(xpLabel).right().padRight(progressBarWidth * 0.01f).padTop(0f);
 
         return mainContainer;
     }

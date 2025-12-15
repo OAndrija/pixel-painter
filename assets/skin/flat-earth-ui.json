@@ -18,9 +18,9 @@ com.badlogic.gdx.graphics.Color: {
 		a: 1
 	}
 	color: {
-		r: 0.3372549
-		g: 0.8
-		b: 0.44705883
+		r: 0.25098039
+		g: 0.37254901
+		b: 0.85490196
 		a: 1
 	}
 	gray: {
