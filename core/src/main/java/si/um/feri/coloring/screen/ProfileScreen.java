@@ -12,6 +12,7 @@ import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Stage;
+import com.badlogic.gdx.scenes.scene2d.actions.Actions;
 import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
@@ -27,10 +28,62 @@ public class ProfileScreen extends ScreenAdapter {
 
     private static final String TAG = ProfileScreen.class.getSimpleName();
 
-    private final ColoringGame game;
-    private final Stage stage;
-    private final AssetManager assetManager;
+    // ==================== COLOR CONSTANTS ====================
+    private static final Color COLOR_BACKGROUND_CLEAR = new Color(0.95f, 0.95f, 0.96f, 1f);
+    private static final Color COLOR_WHITE = Color.WHITE;
+    private static final Color COLOR_ROW_BACKGROUND = new Color(0.96f, 0.96f, 0.97f, 1f);
+    private static final Color COLOR_ROW_PRESSED = new Color(0.88f, 0.92f, 0.98f, 1f);
+    private static final Color COLOR_PRIMARY_BLUE = new Color(64 / 255f, 95 / 255f, 218 / 255f, 1f);
+    private static final Color COLOR_DARK_GRAY = new Color(0.2f, 0.2f, 0.22f, 1f);
+    private static final Color COLOR_BORDER_BLACK = new Color(0.15f, 0.15f, 0.15f, 1f);
+    private static final Color COLOR_TEXT_PRIMARY = new Color(0.25f, 0.25f, 0.25f, 1f);
+    private static final Color COLOR_TEXT_SECONDARY = new Color(0.45f, 0.45f, 0.5f, 1f);
+    private static final Color COLOR_TEXT_DARK = new Color(0.15f, 0.15f, 0.15f, 1f);
+    private static final Color COLOR_TEXT_MEDIUM = new Color(0.2f, 0.2f, 0.2f, 1f);
+    private static final Color COLOR_TEXT_XP = new Color(0.35f, 0.35f, 0.4f, 1f);
+
+    // ==================== SIZE CONSTANTS ====================
+    // Circular backgrounds
+    private static final int CIRCULAR_BACKGROUND_SIZE = 90;
+
+    // Pill background
+    private static final int PILL_HEIGHT = 90;
+    private static final int PILL_WIDTH = 300;
+
+    // Level circle
+    private static final int LEVEL_CIRCLE_SIZE = 400;
+    private static final int LEVEL_CIRCLE_BORDER_WIDTH = 8;
+
+    // Multipliers for UI elements (relative to verticalUnit)
+    private static final float HORIZONTAL_PAD_MULTIPLIER = 0.02f;
+    private static final float VERTICAL_UNIT_MULTIPLIER = 0.015f;
+
+    private static final float HEADER_TOP_PAD = 2.5f;
+    private static final float HEADER_ICON_SIZE = 2f;
+    private static final float HEADER_SETTINGS_BG_SIZE = 2.5f;
+    private static final float HEADER_XP_BG_HEIGHT = 3.5f;
+    private static final float HEADER_XP_BG_WIDTH = 9f;
+    private static final float HEADER_XP_PAD = 0.8f;
+
+    private static final float CONTAINER_TOP_PAD = 6f;
+    private static final float SECTION_PAD = 2f;
+    private static final float SECTION_BOTTOM_PAD = 3f;
+    private static final float SUBSECTION_PAD = 0.5f;
+    private static final float SUBSECTION_SMALL_PAD = 0.3f;
+
+    private static final float PROGRESS_CIRCLE_SIZE = 6f;
+    private static final float PROGRESS_BORDER_THICKNESS = 0.2f;
+    private static final float PROGRESS_BAR_HEIGHT_MULTIPLIER = 0.6f;
+    private static final float PROGRESS_CIRCLE_OVERLAP = 0.7f;
+
+    private static final float STAT_ICON_SIZE = 4f;
+    private static final float STAT_ROW_HEIGHT_MULTIPLIER = 1.3f;
+    private static final float STAT_BLUE_LINE_WIDTH = 0.5f;
+    private static final float STAT_VALUE_PAD_RIGHT = 2f;
+
+    // ==================== TEXTURES ====================
     private Texture rowBackgroundTexture;
+    private Texture rowPressedTexture;
     private Texture blueLineTexture;
     private Texture progressBarBackgroundTexture;
     private Texture progressBarFillTexture;
@@ -38,107 +91,85 @@ public class ProfileScreen extends ScreenAdapter {
     private Texture progressBarBorderTexture;
     private Texture containerBackgroundTexture;
     private Texture circularBackgroundTexture;
-
     private Texture pillBackgroundTexture;
 
-    private TextureAtlas iconsAtlas;
-
-    // Static values for now
-    private int currentLevel = 5;
-    private int currentXP = 350;
-    private int xpForNextLevel = 500;
+    // ==================== OTHER RESOURCES ====================
+    private final ColoringGame game;
+    private final Stage stage;
+    private final AssetManager assetManager;
+    private final TextureAtlas iconsAtlas;
 
     public ProfileScreen(ColoringGame game) {
         this.game = game;
-        assetManager = game.getAssetManager();
-        iconsAtlas = assetManager.get(AssetDescriptors.ICONS_PROFILE);
+        this.assetManager = game.getAssetManager();
+        this.iconsAtlas = assetManager.get(AssetDescriptors.ICONS_PROFILE);
+        this.stage = new Stage(game.getViewport(), game.getBatch());
 
-        stage = new Stage(game.getViewport(), game.getBatch());
+        createAllTextures();
 
+        Gdx.app.log(TAG, "ProfileScreen created");
+    }
+
+    // ==================== TEXTURE CREATION ====================
+
+    private void createAllTextures() {
         createStatRowTextures();
         createProgressBarTextures();
         createLevelCircle();
         createContainerBackground();
         createCircularBackground();
         createPillBackground();
-
-        Gdx.app.log(TAG, "ProfileScreen created");
     }
 
     private void createContainerBackground() {
-        // Create white container background
-        Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pixmap.setColor(Color.WHITE);
-        pixmap.fill();
-        containerBackgroundTexture = new Texture(pixmap);
-        pixmap.dispose();
+        containerBackgroundTexture = createSolidColorTexture(COLOR_WHITE);
     }
 
     private void createCircularBackground() {
-        // Create circular background for header elements
-        int size = 90;
-        Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+        Pixmap pixmap = new Pixmap(CIRCULAR_BACKGROUND_SIZE, CIRCULAR_BACKGROUND_SIZE, Pixmap.Format.RGBA8888);
         pixmap.setBlending(Pixmap.Blending.None);
-
         pixmap.setColor(Color.CLEAR);
         pixmap.fill();
 
-        // Draw white circle
-        pixmap.setColor(Color.WHITE);
-        pixmap.fillCircle(size / 2, size / 2, size / 2);
+        pixmap.setColor(COLOR_WHITE);
+        pixmap.fillCircle(CIRCULAR_BACKGROUND_SIZE / 2, CIRCULAR_BACKGROUND_SIZE / 2, CIRCULAR_BACKGROUND_SIZE / 2);
 
         circularBackgroundTexture = new Texture(pixmap);
         pixmap.dispose();
     }
 
     private void createPillBackground() {
-        int height = 90;
-        int width = 300;
-        int radius = height / 2;
+        int radius = PILL_HEIGHT / 2;
 
-        Pixmap pixmap = new Pixmap(width, height, Pixmap.Format.RGBA8888);
+        Pixmap pixmap = new Pixmap(PILL_WIDTH, PILL_HEIGHT, Pixmap.Format.RGBA8888);
         pixmap.setBlending(Pixmap.Blending.None);
-
         pixmap.setColor(Color.CLEAR);
         pixmap.fill();
 
-        pixmap.setColor(Color.WHITE);
-
-        // center rect
-        pixmap.fillRectangle(radius, 0, width - 2 * radius, height);
-
-        // left & right circles
+        pixmap.setColor(COLOR_WHITE);
+        pixmap.fillRectangle(radius, 0, PILL_WIDTH - 2 * radius, PILL_HEIGHT);
         pixmap.fillCircle(radius, radius, radius);
-        pixmap.fillCircle(width - radius, radius, radius);
+        pixmap.fillCircle(PILL_WIDTH - radius, radius, radius);
 
         pillBackgroundTexture = new Texture(pixmap);
         pixmap.dispose();
     }
 
-
     private void createLevelCircle() {
-        int size = 400;
-        Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
-
-        // Enable blending for smoother edges
+        Pixmap pixmap = new Pixmap(LEVEL_CIRCLE_SIZE, LEVEL_CIRCLE_SIZE, Pixmap.Format.RGBA8888);
         pixmap.setBlending(Pixmap.Blending.None);
-
-        // Clear background
         pixmap.setColor(Color.CLEAR);
         pixmap.fill();
 
-        int centerX = size / 2;
-        int centerY = size / 2;
-        int outerRadius = size / 2 - 2;
-        int borderWidth = 8;
-        int innerRadius = outerRadius - borderWidth;
+        int centerX = LEVEL_CIRCLE_SIZE / 2;
+        int centerY = LEVEL_CIRCLE_SIZE / 2;
+        int outerRadius = LEVEL_CIRCLE_SIZE / 2 - 2;
+        int innerRadius = outerRadius - LEVEL_CIRCLE_BORDER_WIDTH;
 
-        // Draw outer circle (border) - black/dark gray
-        pixmap.setColor(new Color(0.15f, 0.15f, 0.15f, 1f));
+        pixmap.setColor(COLOR_BORDER_BLACK);
         pixmap.fillCircle(centerX, centerY, outerRadius);
 
-        // Draw inner circle (blue fill) - this covers the center, leaving border
-        pixmap.setColor(new Color(64/255f, 95/255f, 218/255f, 1f));
+        pixmap.setColor(COLOR_PRIMARY_BLUE);
         pixmap.fillCircle(centerX, centerY, innerRadius);
 
         levelCircleTexture = new Texture(pixmap);
@@ -146,56 +177,34 @@ public class ProfileScreen extends ScreenAdapter {
     }
 
     private void createStatRowTextures() {
-        // Create row background texture (light gray)
-        Pixmap bgPixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        bgPixmap.setColor(new Color(0.96f, 0.96f, 0.97f, 1f));
-        bgPixmap.fill();
-        rowBackgroundTexture = new Texture(bgPixmap);
-        bgPixmap.dispose();
-
-        // Create blue line texture
-        Pixmap linePixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        linePixmap.setColor(new Color(64/255f, 95/255f, 218/255f, 1f));
-        linePixmap.fill();
-        blueLineTexture = new Texture(linePixmap);
-        linePixmap.dispose();
+        rowBackgroundTexture = createSolidColorTexture(COLOR_ROW_BACKGROUND);
+        rowPressedTexture = createSolidColorTexture(COLOR_ROW_PRESSED);
+        blueLineTexture = createSolidColorTexture(COLOR_PRIMARY_BLUE);
     }
 
     private void createProgressBarTextures() {
-        // Create progress bar background (dark gray/black)
-        Pixmap bgPixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        bgPixmap.setColor(new Color(0.2f, 0.2f, 0.22f, 1f));
-        bgPixmap.fill();
-        progressBarBackgroundTexture = new Texture(bgPixmap);
-        bgPixmap.dispose();
-
-        // Create progress bar fill (blue)
-        Pixmap fillPixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        fillPixmap.setColor(new Color(64/255f, 95/255f, 218/255f, 1f));
-        fillPixmap.fill();
-        progressBarFillTexture = new Texture(fillPixmap);
-        fillPixmap.dispose();
-
-        // Create progress bar border (black)
-        Pixmap borderPixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        borderPixmap.setColor(new Color(0.15f, 0.15f, 0.15f, 1f));
-        borderPixmap.fill();
-        progressBarBorderTexture = new Texture(borderPixmap);
-        borderPixmap.dispose();
+        progressBarBackgroundTexture = createSolidColorTexture(COLOR_DARK_GRAY);
+        progressBarFillTexture = createSolidColorTexture(COLOR_PRIMARY_BLUE);
+        progressBarBorderTexture = createSolidColorTexture(COLOR_BORDER_BLACK);
     }
+
+    private Texture createSolidColorTexture(Color color) {
+        Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        pixmap.setColor(color);
+        pixmap.fill();
+        Texture texture = new Texture(pixmap);
+        pixmap.dispose();
+        return texture;
+    }
+
+    // ==================== SCREEN LIFECYCLE ====================
 
     @Override
     public void show() {
         Gdx.app.log(TAG, "=== ProfileScreen shown - loading progress ===");
 
-        // Reload progress from disk to ensure we have the latest data
         GameManager.INSTANCE.reloadProgress();
-
-        // Log loaded values
-        Gdx.app.log(TAG, "Pixels Colored: " + GameManager.INSTANCE.getPixelsColored());
-        Gdx.app.log(TAG, "Time Coloring: " + GameManager.INSTANCE.getTimeSpentColoring() + " seconds");
-        Gdx.app.log(TAG, "Images Completed: " + GameManager.INSTANCE.getImagesCompleted());
-        Gdx.app.log(TAG, "Custom Images Completed: " + GameManager.INSTANCE.getCustomImagesCompleted());
+        logGameManagerStats();
 
         game.getNavBar().setTab(BottomNavBar.Tab.SETTINGS);
         setInput();
@@ -204,7 +213,7 @@ public class ProfileScreen extends ScreenAdapter {
 
     @Override
     public void render(float delta) {
-        ScreenUtils.clear(0.95f, 0.95f, 0.96f, 1f);
+        ScreenUtils.clear(COLOR_BACKGROUND_CLEAR);
         stage.act(delta);
         stage.draw();
         game.getNavStage().act(delta);
@@ -215,36 +224,29 @@ public class ProfileScreen extends ScreenAdapter {
     public void dispose() {
         Gdx.app.log(TAG, "ProfileScreen disposed");
 
-        if (rowBackgroundTexture != null) {
-            rowBackgroundTexture.dispose();
-        }
-        if (blueLineTexture != null) {
-            blueLineTexture.dispose();
-        }
-        if (progressBarBackgroundTexture != null) {
-            progressBarBackgroundTexture.dispose();
-        }
-        if (progressBarFillTexture != null) {
-            progressBarFillTexture.dispose();
-        }
-        if (progressBarBorderTexture != null) {
-            progressBarBorderTexture.dispose();
-        }
-        if (levelCircleTexture != null) {
-            levelCircleTexture.dispose();
-        }
-        if (containerBackgroundTexture != null) {
-            containerBackgroundTexture.dispose();
-        }
-        if (circularBackgroundTexture != null) {
-            circularBackgroundTexture.dispose();
-        }
-        if (pillBackgroundTexture != null) {
-            pillBackgroundTexture.dispose();
-        }
+        disposeTexture(rowBackgroundTexture);
+        disposeTexture(rowPressedTexture);
+        disposeTexture(blueLineTexture);
+        disposeTexture(progressBarBackgroundTexture);
+        disposeTexture(progressBarFillTexture);
+        disposeTexture(progressBarBorderTexture);
+        disposeTexture(levelCircleTexture);
+        disposeTexture(containerBackgroundTexture);
+        disposeTexture(circularBackgroundTexture);
+        disposeTexture(pillBackgroundTexture);
 
         stage.dispose();
+
+        // Note: iconsAtlas is managed by AssetManager, don't dispose it here
     }
+
+    private void disposeTexture(Texture texture) {
+        if (texture != null) {
+            texture.dispose();
+        }
+    }
+
+    // ==================== INPUT ====================
 
     private void setInput() {
         InputMultiplexer multiplexer = game.getMultiplexer();
@@ -254,188 +256,220 @@ public class ProfileScreen extends ScreenAdapter {
         Gdx.input.setInputProcessor(multiplexer);
     }
 
+    // ==================== UI BUILDING ====================
+
     private void buildUI() {
         stage.clear();
 
         float screenW = stage.getViewport().getWorldWidth();
         float screenH = stage.getViewport().getWorldHeight();
+        float horizontalPad = screenW * HORIZONTAL_PAD_MULTIPLIER;
+        float verticalUnit = screenH * VERTICAL_UNIT_MULTIPLIER;
 
-        float horizontalPad = screenW * 0.03f;
-        float verticalUnit = screenH * 0.015f;
-
-        // Create fixed header
         Table header = createHeader(screenW, horizontalPad, verticalUnit);
         stage.addActor(header);
 
-        // Create content table (will be scrollable)
+        Table content = createContentTable(screenW, horizontalPad, verticalUnit);
+        ScrollPane scrollPane = createScrollPane(content);
+        Table container = createScrollContainer(scrollPane, horizontalPad, verticalUnit);
+
+        stage.addActor(container);
+    }
+
+    private Table createContentTable(float screenW, float horizontalPad, float verticalUnit) {
         Table content = new Table();
         content.top();
 
-        // PROGRESS CONTAINER (white background)
-        Table progressContainer = new Table();
-        progressContainer.setBackground(new TextureRegionDrawable(new TextureRegion(containerBackgroundTexture)));
+        content.add(createProgressContainer(screenW, horizontalPad, verticalUnit)).fillX().padBottom(verticalUnit * 0.5f);
+        content.row();
 
-        // PROGRESS TITLE LABEL
+        content.add(createRewardContainer(verticalUnit)).fillX().padBottom(verticalUnit * 0.5f);
+        content.row();
+
+        content.add(createStatsContainer(screenW, horizontalPad, verticalUnit)).fillX().expand().top();
+
+        return content;
+    }
+
+    private Table createProgressContainer(float screenW, float horizontalPad, float verticalUnit) {
+        Table container = new Table();
+        container.setBackground(new TextureRegionDrawable(new TextureRegion(containerBackgroundTexture)));
+
         BitmapFont subtitleFont = assetManager.get(AssetDescriptors.FONT64);
-        Label.LabelStyle statsStyle = new Label.LabelStyle(subtitleFont, Color.BLACK);
-        Label progressTitle = new Label("Your progress", statsStyle);
-        progressTitle.setColor(new Color(0.25f, 0.25f, 0.25f, 1f));
-        progressContainer.add(progressTitle).padTop(verticalUnit * 2f).padBottom(verticalUnit * 2f);
-        progressContainer.row();
+        Label.LabelStyle statsStyle = new Label.LabelStyle(subtitleFont, COLOR_TEXT_PRIMARY);
+        Label title = new Label("Your progress", statsStyle);
 
-        // LEVEL AND PROGRESS BAR
+        container.add(title).padTop(verticalUnit * SECTION_PAD).padBottom(verticalUnit * SECTION_PAD);
+        container.row();
+
         Table progressSection = createProgressSection(screenW - horizontalPad * 2 - verticalUnit * 4, verticalUnit);
-        progressContainer.add(progressSection).fillX().padBottom(verticalUnit * 2f);
+        container.add(progressSection).fillX().padBottom(verticalUnit * SECTION_PAD);
 
-        content.add(progressContainer).fillX().padBottom(verticalUnit);
-        content.row();
+        return container;
+    }
 
-        // NEXT REWARD CONTAINER (white background)
-        Table rewardContainer = new Table();
-        rewardContainer.setBackground(new TextureRegionDrawable(new TextureRegion(containerBackgroundTexture)));
+    private Table createRewardContainer(float verticalUnit) {
+        Table container = new Table();
+        container.setBackground(new TextureRegionDrawable(new TextureRegion(containerBackgroundTexture)));
 
-        // Reward title
-        Label rewardTitle = new Label("Next reward", statsStyle);
-        rewardTitle.setColor(new Color(0.25f, 0.25f, 0.25f, 1f));
-        rewardContainer.add(rewardTitle).padTop(verticalUnit * 2f).padBottom(verticalUnit * 2f);
-        rewardContainer.row();
+        BitmapFont subtitleFont = assetManager.get(AssetDescriptors.FONT64);
+        Label.LabelStyle titleStyle = new Label.LabelStyle(subtitleFont, COLOR_TEXT_PRIMARY);
+        Label title = new Label("Next reward", titleStyle);
 
-        // Placeholder for reward content
-        BitmapFont placeholderFont = assetManager.get(AssetDescriptors.FONT32);
-        Label.LabelStyle placeholderStyle = new Label.LabelStyle(placeholderFont, Color.BLACK);
+        container.add(title).padTop(verticalUnit * SECTION_PAD).padBottom(verticalUnit * SECTION_PAD);
+        container.row();
 
-        Label placeholder1 = new Label("Placeholder 1", placeholderStyle);
-        placeholder1.setColor(new Color(0.45f, 0.45f, 0.5f, 1f));
-        rewardContainer.add(placeholder1).padBottom(verticalUnit);
-        rewardContainer.row();
+        String nextReward = GameManager.INSTANCE.getLevelReward();
+        int nextLevel = GameManager.INSTANCE.getLevel() + 1;
+        int xpNeeded = GameManager.INSTANCE.getXPUntilNextLevel();
 
-        Label placeholder2 = new Label("Placeholder 2", placeholderStyle);
-        placeholder2.setColor(new Color(0.45f, 0.45f, 0.5f, 1f));
-        rewardContainer.add(placeholder2).padBottom(verticalUnit);
-        rewardContainer.row();
+        BitmapFont rewardFont = assetManager.get(AssetDescriptors.FONT48);
+        Label.LabelStyle rewardStyle = new Label.LabelStyle(rewardFont, COLOR_TEXT_MEDIUM);
+        Label rewardLabel = new Label(nextReward, rewardStyle);
+        container.add(rewardLabel).padBottom(verticalUnit * SUBSECTION_PAD);
+        container.row();
 
-        Label placeholder3 = new Label("Placeholder 3", placeholderStyle);
-        placeholder3.setColor(new Color(0.45f, 0.45f, 0.5f, 1f));
-        rewardContainer.add(placeholder3).padBottom(verticalUnit * 2f);
-        rewardContainer.row();
+        BitmapFont smallFont = assetManager.get(AssetDescriptors.FONT32);
+        Label.LabelStyle smallStyle = new Label.LabelStyle(smallFont, COLOR_TEXT_SECONDARY);
+        Label levelLabel = new Label("Reach Level " + nextLevel, smallStyle);
+        container.add(levelLabel).padBottom(verticalUnit * SUBSECTION_SMALL_PAD);
+        container.row();
 
-        content.add(rewardContainer).fillX().padBottom(verticalUnit);
-        content.row();
+        Label.LabelStyle xpStyle = new Label.LabelStyle(smallFont, COLOR_PRIMARY_BLUE);
+        Label xpLabel = new Label(xpNeeded + " XP to go", xpStyle);
+        container.add(xpLabel).padBottom(verticalUnit * SECTION_PAD);
 
-        // STATS CONTAINER (white background)
-        Table statsOuterContainer = new Table();
-        statsOuterContainer.setBackground(new TextureRegionDrawable(new TextureRegion(containerBackgroundTexture)));
+        return container;
+    }
 
-        // Stats title
-        Label statsTitle = new Label("Statistics", statsStyle);
-        statsTitle.setColor(new Color(0.25f, 0.25f, 0.25f, 1f));
-        statsOuterContainer.add(statsTitle).padTop(verticalUnit * 2f).padBottom(verticalUnit * 3f);
-        statsOuterContainer.row();
+    private Table createStatsContainer(float screenW, float horizontalPad, float verticalUnit) {
+        Table outerContainer = new Table();
+        outerContainer.setBackground(new TextureRegionDrawable(new TextureRegion(containerBackgroundTexture)));
 
-        Table statsContainer = new Table();
-        statsContainer.defaults().fillX();
+        BitmapFont subtitleFont = assetManager.get(AssetDescriptors.FONT64);
+        Label.LabelStyle titleStyle = new Label.LabelStyle(subtitleFont, COLOR_TEXT_PRIMARY);
+        Label title = new Label("Statistics", titleStyle);
 
-        // Get values from GameManager
+        outerContainer.add(title).padTop(verticalUnit * SECTION_PAD).padBottom(verticalUnit * SECTION_BOTTOM_PAD);
+        outerContainer.row();
+
+        Table statsContainer = createStatsRows(screenW, horizontalPad, verticalUnit);
+        outerContainer.add(statsContainer).fillX().padBottom(verticalUnit * SECTION_PAD);
+
+        return outerContainer;
+    }
+
+    private Table createStatsRows(float screenW, float horizontalPad, float verticalUnit) {
+        Table container = new Table();
+        container.defaults().fillX();
+
         int pixelsColored = GameManager.INSTANCE.getPixelsColored();
         int timeSpentSeconds = GameManager.INSTANCE.getTimeSpentColoring();
         int imagesCompleted = GameManager.INSTANCE.getImagesCompleted();
         int customImagesCompleted = GameManager.INSTANCE.getCustomImagesCompleted();
+        int totalXP = GameManager.INSTANCE.getTotalXPEarned();
 
-        // Format time as hours and minutes
-        int hours = timeSpentSeconds / 3600;
-        int minutes = (timeSpentSeconds % 3600) / 60;
-        String timeString = hours + "h " + minutes + "m";
+        String timeString = formatTime(timeSpentSeconds);
+        logDisplayStats(pixelsColored, timeString, timeSpentSeconds, imagesCompleted, customImagesCompleted, totalXP);
 
-        Gdx.app.log(TAG, "Displaying stats in UI:");
-        Gdx.app.log(TAG, "  Pixels: " + pixelsColored);
-        Gdx.app.log(TAG, "  Time: " + timeString + " (" + timeSpentSeconds + " seconds)");
-        Gdx.app.log(TAG, "  Images: " + imagesCompleted);
-        Gdx.app.log(TAG, "  Custom: " + customImagesCompleted);
+        float rowWidth = screenW - horizontalPad - verticalUnit * 3;
 
-        addStatRow(statsContainer, "Pixels Colored", String.valueOf(pixelsColored),
-            RegionNames.PALLETE_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
-        statsContainer.row();
+        addStatRow(container, "Total XP Earned", String.valueOf(totalXP), RegionNames.STAR_ICON, rowWidth, verticalUnit);
+        container.row();
+        addStatRow(container, "Pixels Colored", String.valueOf(pixelsColored), RegionNames.PALLETE_ICON, rowWidth, verticalUnit);
+        container.row();
+        addStatRow(container, "Time Coloring", timeString, RegionNames.HOURGLASS_ICON, rowWidth, verticalUnit);
+        container.row();
+        addStatRow(container, "Images Completed", String.valueOf(imagesCompleted), RegionNames.CHECKMARK_ICON, rowWidth, verticalUnit);
+        container.row();
+        addStatRow(container, "Custom Images Completed", String.valueOf(customImagesCompleted), RegionNames.STAR_ICON, rowWidth, verticalUnit);
 
-        addStatRow(statsContainer, "Time Coloring", timeString,
-            RegionNames.HOURGLASS_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
-        statsContainer.row();
+        return container;
+    }
 
-        addStatRow(statsContainer, "Images Completed", String.valueOf(imagesCompleted),
-            RegionNames.CHECKMARK_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
-        statsContainer.row();
-
-        addStatRow(statsContainer, "Custom Images Completed", String.valueOf(customImagesCompleted),
-            RegionNames.STAR_ICON, screenW - horizontalPad - verticalUnit * 3, verticalUnit);
-        statsContainer.row();
-
-        statsOuterContainer.add(statsContainer).fillX().padBottom(verticalUnit * 2f);
-
-        content.add(statsOuterContainer).fillX().expand().top();
-
-        // Create ScrollPane
+    private ScrollPane createScrollPane(Table content) {
         ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setScrollingDisabled(true, false); // Only vertical scrolling
-        scrollPane.setScrollBarPositions(false, false); // Hide scrollbars
-        scrollPane.setFadeScrollBars(false); // Don't show scrollbars at all
-        scrollPane.setOverscroll(false, true); // Smooth overscroll on vertical
+        scrollPane.setScrollingDisabled(true, false);
+        scrollPane.setScrollBarPositions(false, false);
+        scrollPane.setFadeScrollBars(false);
+        scrollPane.setOverscroll(false, true);
         scrollPane.setSmoothScrolling(true);
-        scrollPane.setFlickScroll(true); // Enable flick scrolling for mobile
+        scrollPane.setFlickScroll(true);
+        return scrollPane;
+    }
 
-        // Container for scrollPane with padding
+    private Table createScrollContainer(ScrollPane scrollPane, float horizontalPad, float verticalUnit) {
         Table container = new Table();
         container.setFillParent(true);
         container.padBottom(game.getNavBar().getHeight() + verticalUnit);
-        container.padTop(verticalUnit * 6f); // Space for header
+        container.padTop(verticalUnit * CONTAINER_TOP_PAD);
         container.padLeft(horizontalPad);
         container.padRight(horizontalPad);
         container.add(scrollPane).expand().fill();
-
-        stage.addActor(container);
+        return container;
     }
+
+    // ==================== HEADER ====================
 
     private Table createHeader(float screenW, float horizontalPad, float verticalUnit) {
         Table header = new Table();
         header.setFillParent(true);
         header.top();
-        header.padTop(verticalUnit * 2.5f);
+        header.padTop(verticalUnit * HEADER_TOP_PAD);
         header.padLeft(horizontalPad);
         header.padRight(horizontalPad);
 
-        // ================= LEFT: XP PILL =================
+        Table xpStack = createXPDisplay(verticalUnit);
+        Button settingsButton = createSettingsButton(verticalUnit);
+
+        header.add(xpStack)
+            .size(verticalUnit * HEADER_XP_BG_WIDTH, verticalUnit * HEADER_XP_BG_HEIGHT)
+            .left()
+            .expandX();
+        header.add(settingsButton)
+            .size(verticalUnit * HEADER_SETTINGS_BG_SIZE)
+            .right();
+
+        return header;
+    }
+
+    private Table createXPDisplay(float verticalUnit) {
+        int currentXP = GameManager.INSTANCE.getCurrentXP();
+        int xpForCurrentLevel = GameManager.INSTANCE.getXPForCurrentLevel();
+        int xpForNextLevel = GameManager.INSTANCE.getXPForNextLevel();
+
+        int xpInCurrentLevel = currentXP - xpForCurrentLevel;
+        int xpNeededForLevel = xpForNextLevel - xpForCurrentLevel;
+
         BitmapFont xpFont = assetManager.get(AssetDescriptors.FONT32);
-        Label.LabelStyle xpStyle = new Label.LabelStyle(xpFont, Color.BLACK);
-        Label xpLabel = new Label(currentXP + " / " + xpForNextLevel + " XP", xpStyle);
-        xpLabel.setColor(new Color(0.35f, 0.35f, 0.4f, 1f));
+        Label.LabelStyle xpStyle = new Label.LabelStyle(xpFont, COLOR_TEXT_XP);
+        Label xpLabel = new Label(xpInCurrentLevel + " / " + xpNeededForLevel + " XP", xpStyle);
 
-        Image xpBackground = new Image(
-            new TextureRegionDrawable(new TextureRegion(pillBackgroundTexture))
-        );
-
-        float xpBackgroundHeight = verticalUnit * 3.5f;
-        float xpBackgroundWidth  = verticalUnit * 9f;
+        Image xpBackground = new Image(new TextureRegionDrawable(new TextureRegion(pillBackgroundTexture)));
 
         Table xpContainer = new Table();
-        xpContainer.add(xpLabel).pad(verticalUnit * 0.8f);
+        xpContainer.add(xpLabel).pad(verticalUnit * HEADER_XP_PAD);
 
         Table xpStack = new Table();
         xpStack.stack(xpBackground, xpContainer);
 
+        return xpStack;
+    }
+
+    private Button createSettingsButton(float verticalUnit) {
         TextureRegion settingsIcon = iconsAtlas.findRegion(RegionNames.SETTINGS_ICON);
         Image settingsImage = new Image(settingsIcon);
-
-        float iconSize = verticalUnit * 2f;
-        float settingsBackgroundSize = verticalUnit * 2.5f;
 
         TextureRegionDrawable settingsBgDrawable =
             new TextureRegionDrawable(new TextureRegion(circularBackgroundTexture));
 
         Button.ButtonStyle settingsStyle = new Button.ButtonStyle();
-        settingsStyle.up   = settingsBgDrawable;
+        settingsStyle.up = settingsBgDrawable;
         settingsStyle.down = settingsBgDrawable;
         settingsStyle.over = settingsBgDrawable;
 
         Button settingsButton = new Button(settingsStyle);
-        settingsButton.add(settingsImage).size(iconSize);
+        settingsButton.add(settingsImage).size(verticalUnit * HEADER_ICON_SIZE);
 
         settingsButton.addListener(new ClickListener() {
             @Override
@@ -445,58 +479,53 @@ public class ProfileScreen extends ScreenAdapter {
             }
         });
 
-        // ================= ADD TO HEADER =================
-        header.add(xpStack)
-            .size(xpBackgroundWidth, xpBackgroundHeight)
-            .left()
-            .expandX();
-
-        header.add(settingsButton)
-            .size(settingsBackgroundSize)
-            .right();
-
-        return header;
+        return settingsButton;
     }
 
+    // ==================== PROGRESS SECTION ====================
 
     private Table createProgressSection(float width, float verticalUnit) {
-        float circleSize = verticalUnit * 6;
-        float borderThickness = verticalUnit * 0.2f;
-        float progressBarHeight = circleSize * 0.6f;
-        float progressBarWidth = width - circleSize * 0.7f;
+        float circleSize = verticalUnit * PROGRESS_CIRCLE_SIZE;
+        float borderThickness = verticalUnit * PROGRESS_BORDER_THICKNESS;
+        float progressBarHeight = circleSize * PROGRESS_BAR_HEIGHT_MULTIPLIER;
+        float progressBarWidth = width - circleSize * PROGRESS_CIRCLE_OVERLAP;
 
-        // Main container
+        float progressPercent = GameManager.INSTANCE.getLevelProgress();
+        int currentLevel = GameManager.INSTANCE.getLevel();
+
         Table mainContainer = new Table();
+        Table visualStack = createProgressVisual(progressBarWidth, progressBarHeight, borderThickness,
+            progressPercent, currentLevel, circleSize, verticalUnit);
 
-        // Calculate progress percentage
-        float progressPercent = (float) currentXP / xpForNextLevel;
-        float barInnerWidth = progressBarWidth - borderThickness * 2;
+        mainContainer.add(visualStack).left().fillX();
+        mainContainer.row();
+
+        return mainContainer;
+    }
+
+    private Table createProgressVisual(float barWidth, float barHeight, float borderThickness,
+                                       float progressPercent, int level, float circleSize, float verticalUnit) {
+        float barInnerWidth = barWidth - borderThickness * 2;
         float fillWidth = barInnerWidth * progressPercent;
 
-        // Create the bordered progress bar
         Table borderedBar = new Table();
         borderedBar.setBackground(new TextureRegionDrawable(new TextureRegion(progressBarBorderTexture)));
 
-        // Inner bar with background and fill
         Table innerBar = new Table();
         innerBar.setBackground(new TextureRegionDrawable(new TextureRegion(progressBarBackgroundTexture)));
 
-        // Progress fill
         Table progressFill = new Table();
         progressFill.setBackground(new TextureRegionDrawable(new TextureRegion(progressBarFillTexture)));
-        innerBar.add(progressFill).width(fillWidth).height(progressBarHeight - borderThickness * 2).left().expandX();
+        innerBar.add(progressFill).width(fillWidth).height(barHeight - borderThickness * 2).left().expandX();
 
-        // Add inner bar to bordered container
-        borderedBar.add(innerBar).width(barInnerWidth).height(progressBarHeight - borderThickness * 2)
-            .padLeft(borderThickness).padRight(borderThickness)
-            .padTop(borderThickness).padBottom(borderThickness);
+        borderedBar.add(innerBar).width(barInnerWidth).height(barHeight - borderThickness * 2)
+            .pad(borderThickness);
 
-        // Circle with level number
         Image circleImage = new Image(new TextureRegionDrawable(new TextureRegion(levelCircleTexture)));
 
         BitmapFont levelFont = assetManager.get(AssetDescriptors.FONT48);
-        Label.LabelStyle levelStyle = new Label.LabelStyle(levelFont, Color.WHITE);
-        Label levelLabel = new Label(String.valueOf(currentLevel), levelStyle);
+        Label.LabelStyle levelStyle = new Label.LabelStyle(levelFont, COLOR_WHITE);
+        Label levelLabel = new Label(String.valueOf(level), levelStyle);
 
         Table circleWithLabel = new Table();
         circleWithLabel.add(levelLabel);
@@ -509,8 +538,8 @@ public class ProfileScreen extends ScreenAdapter {
 
         Table barContainer = new Table();
         barContainer.left();
-        barContainer.add(borderedBar).width(progressBarWidth).height(progressBarHeight).left()
-            .padLeft(circleSize * 0.7f);
+        barContainer.add(borderedBar).width(barWidth).height(barHeight).left()
+            .padLeft(circleSize * PROGRESS_CIRCLE_OVERLAP);
 
         Table circleContainer = new Table();
         circleContainer.left();
@@ -518,43 +547,165 @@ public class ProfileScreen extends ScreenAdapter {
 
         visualStack.stack(barContainer, circleContainer);
 
-        mainContainer.add(visualStack).left().fillX();
-        mainContainer.row();
-
-        return mainContainer;
+        return visualStack;
     }
 
-    private void addStatRow(Table table, String statName, String statValue, String iconRegionName, float width, float verticalUnit) {
+    // ==================== STAT ROW ====================
+
+    private void addStatRow(Table table, String statName, String statValue,
+                            String iconRegionName, float width, float verticalUnit) {
         Table row = new Table();
-        row.setBackground(new TextureRegionDrawable(new TextureRegion(rowBackgroundTexture)));
+
+        // Create drawables for normal and pressed states
+        TextureRegionDrawable normalDrawable = new TextureRegionDrawable(new TextureRegion(rowBackgroundTexture));
+        TextureRegionDrawable pressedDrawable = new TextureRegionDrawable(new TextureRegion(rowPressedTexture));
+
+        row.setBackground(normalDrawable);
+        row.setTransform(true); // Enable transformation for scaling
+
+        // Make the row touchable so it captures all clicks
+        row.setTouchable(com.badlogic.gdx.scenes.scene2d.Touchable.enabled);
 
         Table blueLine = new Table();
         blueLine.setBackground(new TextureRegionDrawable(new TextureRegion(blueLineTexture)));
-        row.add(blueLine).width(verticalUnit * 0.5f).fillY().expandY();
+        row.add(blueLine).width(verticalUnit * STAT_BLUE_LINE_WIDTH).fillY().expandY();
 
-        float iconSize = 0f;
-        // Add icon
+        float iconSize = addIconToRow(row, iconRegionName, verticalUnit);
+        addLabelsToRow(row, statName, statValue, verticalUnit);
+
+        // Add click listener with premium visual feedback
+        ClickListener clickListener = new ClickListener() {
+            private boolean wasPressed = false;
+
+            @Override
+            public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
+                Gdx.app.log(TAG, "touchDown - Stat row: " + statName + " = " + statValue + " at x=" + x + ", y=" + y);
+
+                wasPressed = true;
+
+                // Cancel any ongoing animations
+                row.clearActions();
+
+                // Smooth scale down with elastic feel + background change
+                row.addAction(Actions.sequence(
+                    Actions.parallel(
+                        Actions.scaleTo(0.96f, 0.96f, 0.08f),
+                        Actions.run(() -> row.setBackground(pressedDrawable))
+                    )
+                ));
+
+                return true; // Return true to indicate we handled the event
+            }
+
+            @Override
+            public void touchUp(InputEvent event, float x, float y, int pointer, int button) {
+                Gdx.app.log(TAG, "touchUp - Stat row: " + statName + " at x=" + x + ", y=" + y);
+
+                // Cancel any ongoing animations
+                row.clearActions();
+
+                // Smooth bounce back with overshoot effect
+                row.addAction(Actions.sequence(
+                    Actions.parallel(
+                        Actions.sequence(
+                            Actions.scaleTo(1.03f, 1.03f, 0.1f),
+                            Actions.scaleTo(1.0f, 1.0f, 0.1f)
+                        ),
+                        Actions.run(() -> row.setBackground(normalDrawable))
+                    )
+                ));
+
+                // Always trigger the action if we had a valid touchDown, regardless of where touchUp happens
+                if (wasPressed) {
+                    Gdx.app.log(TAG, "STAT ROW ACTIVATED: " + statName + " = " + statValue);
+                    // TODO: Add XP claim logic here with animation
+                    wasPressed = false;
+                }
+
+                super.touchUp(event, x, y, pointer, button);
+            }
+
+            @Override
+            public void exit(InputEvent event, float x, float y, int pointer, com.badlogic.gdx.scenes.scene2d.Actor toActor) {
+                // If mouse exits while pressed, still animate back
+                if (wasPressed && pointer == -1) {
+                    row.clearActions();
+                    row.addAction(Actions.sequence(
+                        Actions.parallel(
+                            Actions.sequence(
+                                Actions.scaleTo(1.03f, 1.03f, 0.1f),
+                                Actions.scaleTo(1.0f, 1.0f, 0.1f)
+                            ),
+                            Actions.run(() -> row.setBackground(normalDrawable))
+                        )
+                    ));
+                }
+                super.exit(event, x, y, pointer, toActor);
+            }
+        };
+
+        row.addListener(clickListener);
+
+        float rowHeight = iconSize > 0 ? iconSize * STAT_ROW_HEIGHT_MULTIPLIER : verticalUnit * STAT_ICON_SIZE;
+
+        // Set fixed size for the row
+        row.setSize(width, rowHeight);
+
+        table.add(row).size(width, rowHeight).padBottom(verticalUnit);
+
+        Gdx.app.log(TAG, "Added stat row: " + statName + " with width=" + width + ", height=" + rowHeight);
+    }
+
+    private float addIconToRow(Table row, String iconRegionName, float verticalUnit) {
         TextureRegion iconRegion = iconsAtlas.findRegion(iconRegionName);
         if (iconRegion != null) {
             Image icon = new Image(iconRegion);
-            iconSize = verticalUnit * 4f;
+            float iconSize = verticalUnit * STAT_ICON_SIZE;
             row.add(icon).size(iconSize).padLeft(verticalUnit).padRight(verticalUnit);
+            return iconSize;
         }
+        return 0f;
+    }
 
+    private void addLabelsToRow(Table row, String statName, String statValue, float verticalUnit) {
         BitmapFont nameFont = assetManager.get(AssetDescriptors.FONT32);
-        Label.LabelStyle nameStyle = new Label.LabelStyle(nameFont, Color.BLACK);
-
+        Label.LabelStyle nameStyle = new Label.LabelStyle(nameFont, COLOR_TEXT_SECONDARY);
         Label nameLabel = new Label(statName, nameStyle);
-        nameLabel.setColor(new Color(0.45f, 0.45f, 0.5f, 1f));
         row.add(nameLabel).expandX().expandY().left().padLeft(verticalUnit);
 
         BitmapFont valueFont = assetManager.get(AssetDescriptors.FONT48);
-        Label.LabelStyle valueStyle = new Label.LabelStyle(valueFont, Color.BLACK);
-
+        Label.LabelStyle valueStyle = new Label.LabelStyle(valueFont, COLOR_TEXT_DARK);
         Label valueLabel = new Label(statValue, valueStyle);
-        valueLabel.setColor(new Color(0.15f, 0.15f, 0.15f, 1f));
-        row.add(valueLabel).expandY().right().padRight(verticalUnit * 2);
+        row.add(valueLabel).expandY().right().padRight(verticalUnit * STAT_VALUE_PAD_RIGHT);
+    }
 
-        table.add(row).fillX().fillY().expand().width(width).height(iconSize * 1.3f).padBottom(verticalUnit);
+    // ==================== UTILITY METHODS ====================
+
+    private String formatTime(int seconds) {
+        int hours = seconds / 3600;
+        int minutes = (seconds % 3600) / 60;
+        return hours + "h " + minutes + "m";
+    }
+
+    private void logGameManagerStats() {
+        Gdx.app.log(TAG, "Level: " + GameManager.INSTANCE.getLevel());
+        Gdx.app.log(TAG, "Current XP: " + GameManager.INSTANCE.getCurrentXP());
+        Gdx.app.log(TAG, "XP for Next Level: " + GameManager.INSTANCE.getXPForNextLevel());
+        Gdx.app.log(TAG, "XP Until Next Level: " + GameManager.INSTANCE.getXPUntilNextLevel());
+        Gdx.app.log(TAG, "Total XP Earned: " + GameManager.INSTANCE.getTotalXPEarned());
+        Gdx.app.log(TAG, "Pixels Colored: " + GameManager.INSTANCE.getPixelsColored());
+        Gdx.app.log(TAG, "Time Coloring: " + GameManager.INSTANCE.getTimeSpentColoring() + " seconds");
+        Gdx.app.log(TAG, "Images Completed: " + GameManager.INSTANCE.getImagesCompleted());
+        Gdx.app.log(TAG, "Custom Images Completed: " + GameManager.INSTANCE.getCustomImagesCompleted());
+    }
+
+    private void logDisplayStats(int pixels, String timeString, int timeSeconds,
+                                 int images, int custom, int xp) {
+        Gdx.app.log(TAG, "Displaying stats in UI:");
+        Gdx.app.log(TAG, "  Pixels: " + pixels);
+        Gdx.app.log(TAG, "  Time: " + timeString + " (" + timeSeconds + " seconds)");
+        Gdx.app.log(TAG, "  Images: " + images);
+        Gdx.app.log(TAG, "  Custom: " + custom);
+        Gdx.app.log(TAG, "  Total XP: " + xp);
     }
 }

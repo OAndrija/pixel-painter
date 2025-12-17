@@ -219,7 +219,7 @@ public class SettingsScreen extends ScreenAdapter {
         Table row = new Table();
 
         // LABEL
-        BitmapFont font = assetManager.get(AssetDescriptors.FONT32);
+        BitmapFont font = assetManager.get(AssetDescriptors.FONT48);
         Label.LabelStyle labelStyle = new Label.LabelStyle(font, Color.BLACK);
         Label label = new Label(text, labelStyle);
         label.setColor(new Color(0.35f, 0.35f, 0.4f, 1f));
@@ -232,7 +232,7 @@ public class SettingsScreen extends ScreenAdapter {
         Gdx.app.log(TAG, "Loaded preference: " + prefKey + " = " + isChecked);
 
         // Make checkbox bigger by scaling the entire widget
-        float checkboxScale = 2.0f;
+        float checkboxScale = 3.0f;
         checkBox.setTransform(true);
         checkBox.setScale(checkboxScale);
 
