@@ -69,8 +69,8 @@ public class SettingsScreen extends ScreenAdapter {
     }
 
     private void createPillBackground() {
-        int height = 90;
-        int width = 300;
+        int height = 110;
+        int width = 350;
         int radius = height / 2;
 
         Pixmap pixmap = new Pixmap(width, height, Pixmap.Format.RGBA8888);
@@ -121,7 +121,7 @@ public class SettingsScreen extends ScreenAdapter {
         float screenW = stage.getViewport().getWorldWidth();
         float screenH = stage.getViewport().getWorldHeight();
 
-        float horizontalPad = screenW * 0.03f;
+        float horizontalPad = screenW * 0.02f;
         float verticalUnit = screenH * 0.015f;
 
         float sectionWidth = screenW - (horizontalPad * 2f);
@@ -135,11 +135,28 @@ public class SettingsScreen extends ScreenAdapter {
         content.top();
         content.defaults().expandX().fillX();
 
-        addSettingsSection(content, "Sounds", sectionWidth, verticalUnit);
+        Skin skin = assetManager.get(AssetDescriptors.SKIN);
+
+        // Create Sounds section
+        addSettingsSection(content, "Sounds", sectionWidth, verticalUnit, skin, new SettingItem[]{
+            new SettingItem("Play menu music", PREF_MENU_MUSIC, cb -> menuMusicCheckBox = cb),
+            new SettingItem("Play gameplay music", PREF_GAMEPLAY_MUSIC, cb -> gameplayMusicCheckBox = cb),
+            new SettingItem("Sound effect when complete", PREF_COMPLETION_SOUND, cb -> completionSoundCheckBox = cb)
+        });
         content.row();
-        addSettingsSection(content, "Vibrations", sectionWidth, verticalUnit);
+
+        // Create Vibrations section
+        addSettingsSection(content, "Vibrations", sectionWidth, verticalUnit, skin, new SettingItem[]{
+            new SettingItem("Vibrate on tap", "vibrate_tap", null),
+            new SettingItem("Vibrate on complete", "vibrate_complete", null)
+        });
         content.row();
-        addSettingsSection(content, "Gameplay", sectionWidth, verticalUnit);
+
+        // Create Gameplay section
+        addSettingsSection(content, "Gameplay", sectionWidth, verticalUnit, skin, new SettingItem[]{
+            new SettingItem("Show hints", "show_hints", null),
+            new SettingItem("Auto-save progress", "auto_save", null)
+        });
 
         ScrollPane scrollPane = new ScrollPane(content);
         scrollPane.setScrollingDisabled(true, false);
@@ -171,7 +188,26 @@ public class SettingsScreen extends ScreenAdapter {
         });
     }
 
-    private void addSettingsSection(Table parent, String title, float width, float verticalUnit) {
+    // Helper class to define setting items
+    private static class SettingItem {
+        String label;
+        String prefKey;
+        CheckBoxCallback callback;
+
+        SettingItem(String label, String prefKey, CheckBoxCallback callback) {
+            this.label = label;
+            this.prefKey = prefKey;
+            this.callback = callback;
+        }
+    }
+
+    // Functional interface for checkbox callbacks
+    private interface CheckBoxCallback {
+        void onCheckBoxCreated(CheckBox checkBox);
+    }
+
+    private void addSettingsSection(Table parent, String title, float width, float verticalUnit,
+                                    Skin skin, SettingItem[] items) {
         BitmapFont titleFont = assetManager.get(AssetDescriptors.FONT64);
         Label.LabelStyle titleStyle = new Label.LabelStyle(titleFont, Color.BLACK);
 
@@ -196,16 +232,20 @@ public class SettingsScreen extends ScreenAdapter {
         // Set defaults AFTER adding the title
         container.defaults().fillX();
 
-        if (title.equals("Sounds")) {
-            Skin skin = assetManager.get(AssetDescriptors.SKIN);
+        // Add all setting items
+        for (int i = 0; i < items.length; i++) {
+            SettingItem item = items[i];
+            CheckBox checkBox = addSettingRow(container, skin, item.label, verticalUnit, item.prefKey);
 
-            menuMusicCheckBox = addSettingRow(container, skin, "Play menu music", verticalUnit, PREF_MENU_MUSIC);
-            addSeparator(container, verticalUnit);
+            // Call the callback if provided to store the checkbox reference
+            if (item.callback != null) {
+                item.callback.onCheckBoxCreated(checkBox);
+            }
 
-            gameplayMusicCheckBox = addSettingRow(container, skin, "Play gameplay music", verticalUnit, PREF_GAMEPLAY_MUSIC);
-            addSeparator(container, verticalUnit);
-
-            completionSoundCheckBox = addSettingRow(container, skin, "Sound effect when complete", verticalUnit, PREF_COMPLETION_SOUND);
+            // Add separator between items (but not after the last one)
+            if (i < items.length - 1) {
+                addSeparator(container, verticalUnit);
+            }
         }
 
         parent.add(container)
@@ -270,7 +310,7 @@ public class SettingsScreen extends ScreenAdapter {
         Table header = new Table();
         header.setFillParent(true);
         header.top();
-        header.padTop(verticalUnit * 2.5f);
+        header.padTop(verticalUnit * 2f);
         header.padLeft(horizontalPad);
         header.padRight(horizontalPad);
 

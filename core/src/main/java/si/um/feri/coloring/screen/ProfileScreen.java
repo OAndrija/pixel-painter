@@ -47,8 +47,8 @@ public class ProfileScreen extends ScreenAdapter {
     private static final int CIRCULAR_BACKGROUND_SIZE = 90;
 
     // Pill background
-    private static final int PILL_HEIGHT = 90;
-    private static final int PILL_WIDTH = 300;
+    private static final int PILL_HEIGHT = 110;
+    private static final int PILL_WIDTH = 350;
 
     // Level circle
     private static final int LEVEL_CIRCLE_SIZE = 400;
@@ -58,12 +58,11 @@ public class ProfileScreen extends ScreenAdapter {
     private static final float HORIZONTAL_PAD_MULTIPLIER = 0.02f;
     private static final float VERTICAL_UNIT_MULTIPLIER = 0.015f;
 
-    private static final float HEADER_TOP_PAD = 2.5f;
+    private static final float HEADER_TOP_PAD = 2f;
     private static final float HEADER_ICON_SIZE = 2f;
-    private static final float HEADER_SETTINGS_BG_SIZE = 2.5f;
+    private static final float HEADER_SETTINGS_BG_SIZE = 3.2f;
     private static final float HEADER_XP_BG_HEIGHT = 3.5f;
     private static final float HEADER_XP_BG_WIDTH = 9f;
-    private static final float HEADER_XP_PAD = 0.8f;
 
     private static final float CONTAINER_TOP_PAD = 6f;
     private static final float SECTION_PAD = 2f;
@@ -77,7 +76,7 @@ public class ProfileScreen extends ScreenAdapter {
     private static final float PROGRESS_CIRCLE_OVERLAP = 0.7f;
 
     private static final float STAT_ICON_SIZE = 4f;
-    private static final float STAT_ROW_HEIGHT_MULTIPLIER = 1.3f;
+    private static final float STAT_ROW_HEIGHT_MULTIPLIER = 2f;
     private static final float STAT_BLUE_LINE_WIDTH = 0.5f;
     private static final float STAT_VALUE_PAD_RIGHT = 2f;
 
@@ -183,7 +182,7 @@ public class ProfileScreen extends ScreenAdapter {
     }
 
     private void createProgressBarTextures() {
-        progressBarBackgroundTexture = createSolidColorTexture(COLOR_DARK_GRAY);
+        progressBarBackgroundTexture = createSolidColorTexture(COLOR_BACKGROUND_CLEAR);
         progressBarFillTexture = createSolidColorTexture(COLOR_PRIMARY_BLUE);
         progressBarBorderTexture = createSolidColorTexture(COLOR_BORDER_BLACK);
     }
@@ -416,8 +415,6 @@ public class ProfileScreen extends ScreenAdapter {
         header.setFillParent(true);
         header.top();
         header.padTop(verticalUnit * HEADER_TOP_PAD);
-        header.padLeft(horizontalPad);
-        header.padRight(horizontalPad);
 
         Table xpStack = createXPDisplay(verticalUnit);
         Button settingsButton = createSettingsButton(verticalUnit);
@@ -429,6 +426,9 @@ public class ProfileScreen extends ScreenAdapter {
         header.add(settingsButton)
             .size(verticalUnit * HEADER_SETTINGS_BG_SIZE)
             .right();
+
+        header.padLeft(horizontalPad);
+        header.padRight(horizontalPad);
 
         return header;
     }
@@ -448,7 +448,7 @@ public class ProfileScreen extends ScreenAdapter {
         Image xpBackground = new Image(new TextureRegionDrawable(new TextureRegion(pillBackgroundTexture)));
 
         Table xpContainer = new Table();
-        xpContainer.add(xpLabel).pad(verticalUnit * HEADER_XP_PAD);
+        xpContainer.add(xpLabel);
 
         Table xpStack = new Table();
         xpStack.stack(xpBackground, xpContainer);
