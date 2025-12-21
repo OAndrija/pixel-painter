@@ -10,6 +10,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.input.GestureDetector;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
@@ -46,6 +47,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private static final float PAN_SPEED = 0.3f;
     private static final float ZOOM_SPEED = 0.1f;
 
+    // Border constants
+    private static final float BORDER_WIDTH = 0.5f;
+    private static final Color BORDER_COLOR = new Color(0.3f, 0.3f, 0.3f, 1f);
+
     // Background color
     private static final Color COLOR_BACKGROUND = new Color(0.95f, 0.95f, 0.96f, 1f);
 
@@ -69,10 +74,14 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private int columns;
 
     private float currentZoom = 1.0f;
+    private float cellSize;
 
     private Table gridTable;
     private List<Cell> gameCells;
     private List<Cell> hudCells;
+
+    private ShapeRenderer shapeRenderer;
+    private boolean showBorders = true;
 
     /**
      * Create a new GameScreen for a specific pixel art item
@@ -85,6 +94,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         this.pixelArtItem = pixelArtItem;
         this.gameCells = new ArrayList<>();
         this.hudCells = new ArrayList<>();
+        this.shapeRenderer = new ShapeRenderer();
 
         if (!pixelArtItem.isLoaded()) {
             throw new IllegalArgumentException("PixelArtItem must be loaded before creating GameScreen");
@@ -114,7 +124,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         Gdx.app.log(TAG, "Grid dimensions: " + columns + "x" + rows);
 
         // Create game grid
-        float cellSize = Math.min(
+        cellSize = Math.min(
             gameplayStage.getWidth() / columns,
             gameplayStage.getHeight() / rows
         ) * 0.9f; // 90% to leave some margin
@@ -129,6 +139,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         // Create back button
         ImageButton backButton = createBackButton();
         hudStage.addActor(backButton);
+
+        // Create border toggle button
+        ImageButton borderToggleButton = createBorderToggleButton();
+        hudStage.addActor(borderToggleButton);
 
         // Set up input processing
         setupInput();
@@ -165,6 +179,34 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         return backButton;
     }
 
+    private ImageButton createBorderToggleButton() {
+        // Try to find a grid icon in the atlas, or create a simple texture
+        TextureRegion gridIconRegion = gameplayAtlas.findRegion(RegionNames.ICON_ARROW_BACK);
+        if (gridIconRegion == null) {
+            gridIconRegion = new TextureRegion(new Texture("images/icon-back-arrow.jpg"));
+        }
+
+        TextureRegionDrawable gridIconDrawable = new TextureRegionDrawable(gridIconRegion);
+        ImageButton borderToggleButton = new ImageButton(gridIconDrawable);
+
+        // Position it next to the back button
+        borderToggleButton.setPosition(120, hudViewport.getScreenHeight() - borderToggleButton.getHeight() - 20);
+
+        borderToggleButton.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent event, float x, float y) {
+                toggleBorders();
+            }
+        });
+
+        return borderToggleButton;
+    }
+
+    private void toggleBorders() {
+        showBorders = !showBorders;
+        Gdx.app.log(TAG, "Borders " + (showBorders ? "enabled" : "disabled"));
+    }
+
     private void handleBackButton() {
         // Check if all cells are filled
         boolean allCellsFilled = true;
@@ -186,14 +228,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private Table createGameGrid(float cellSize) {
-        Table.debugTableColor.set(Color.BLACK);
-        Table.debugCellColor.set(Color.BLACK);
-        Table.debugActorColor.set(Color.BLACK);
-
         Table grid = new Table();
         grid.defaults().size(cellSize);
         grid.setFillParent(true);
-        grid.setDebug(true);
 
         // Choose font based on grid size
         BitmapFont chosenFont = font16;
@@ -238,15 +275,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private Actor createHudGrid() {
-        Table.debugTableColor.set(Color.BLACK);
-        Table.debugCellColor.set(Color.BLACK);
-        Table.debugActorColor.set(Color.BLACK);
-
         Table hudGrid = new Table();
         hudGrid.defaults().size(hudViewport.getScreenWidth() / 5f);
         hudGrid.setFillParent(true);
         hudGrid.bottom();
-        hudGrid.setDebug(true);
 
         Color[] paletteColors = pixelArtItem.getPaletteColors();
 
@@ -314,6 +346,37 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         Gdx.app.log(TAG, "Selected color: " + colorId);
     }
 
+    private void drawCellBorders() {
+        if (!showBorders) {
+            return;
+        }
+
+        shapeRenderer.setProjectionMatrix(gameplayStage.getCamera().combined);
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+        shapeRenderer.setColor(BORDER_COLOR);
+
+        for (Cell cell : gameCells) {
+            if (cell.isEmpty()) {
+                float x = cell.getX();
+                float y = cell.getY();
+                float width = cell.getWidth();
+                float height = cell.getHeight();
+
+                // Draw borders as rectangles
+                // Top border
+                shapeRenderer.rect(x, y + height - BORDER_WIDTH, width, BORDER_WIDTH);
+                // Bottom border
+                shapeRenderer.rect(x, y, width, BORDER_WIDTH);
+                // Left border
+                shapeRenderer.rect(x, y, BORDER_WIDTH, height);
+                // Right border
+                shapeRenderer.rect(x + width - BORDER_WIDTH, y, BORDER_WIDTH, height);
+            }
+        }
+
+        shapeRenderer.end();
+    }
+
     @Override
     public void resize(int width, int height) {
         gameplayViewport.update(width, height, true);
@@ -328,6 +391,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         gameplayStage.act(delta);
         gameplayStage.getViewport().apply();
         gameplayStage.draw();
+
+        // Draw borders for empty cells (if enabled)
+        drawCellBorders();
 
         // Update and draw HUD stage
         hudStage.act(delta);
@@ -347,6 +413,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         }
         if (hudStage != null) {
             hudStage.dispose();
+        }
+        if (shapeRenderer != null) {
+            shapeRenderer.dispose();
         }
     }
 
@@ -418,5 +487,13 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     public PixelArtItem getPixelArtItem() {
         return pixelArtItem;
+    }
+
+    public boolean isShowBorders() {
+        return showBorders;
+    }
+
+    public void setShowBorders(boolean showBorders) {
+        this.showBorders = showBorders;
     }
 }
