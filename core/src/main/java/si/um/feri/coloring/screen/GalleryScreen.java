@@ -11,11 +11,13 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
+import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Array;
@@ -46,7 +48,7 @@ public class GalleryScreen extends ScreenAdapter {
 
     private static final int ITEMS_PER_ROW = 2;
     private static final float ITEM_PADDING = 20f;
-    private static final float PREVIEW_SIZE = 300f;
+    private static final float PREVIEW_SIZE = 400f;
 
     // ==================== TEXTURES ====================
     private Texture containerBackgroundTexture;
@@ -307,7 +309,35 @@ public class GalleryScreen extends ScreenAdapter {
         // Store the index for rendering
         cell.setUserObject(index);
 
+        // ========== ADD CLICK LISTENER ==========
+        cell.addListener(new ClickListener() {
+            @Override
+            public void clicked(InputEvent event, float x, float y) {
+                handleItemClick(item);
+            }
+        });
+
         return cell;
+    }
+
+    // Add this new method to handle clicks
+    private void handleItemClick(PixelArtItem item) {
+        if (item.isLocked()) {
+            Gdx.app.log(TAG, "Item is locked: " + item.getDisplayName());
+            // TODO: Show locked dialog
+            return;
+        }
+
+        if (!item.isLoaded()) {
+            Gdx.app.error(TAG, "Item not loaded: " + item.getDisplayName());
+            // TODO: Show error dialog
+            return;
+        }
+
+        Gdx.app.log(TAG, "Starting game for: " + item.getDisplayName());
+
+        // Launch the game screen with this pixel art item
+        game.setScreen(new GameScreen(game, item));
     }
 
     // ==================== PIXEL ART LOADING ====================

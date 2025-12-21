@@ -191,7 +191,7 @@ public class ColoringGame extends Game {
 
                     // Process the image
                     // Parameters: numColors=8, pixelSize=32
-                    PixelArtGenerator.processImage(pixmap, outputPath, 20, 64);
+                    PixelArtGenerator.processImage(pixmap, outputPath, 10, 32);
 
                     Gdx.app.log(TAG, "✓ SUCCESS: " + imageName + " -> " + outputPath);
 
