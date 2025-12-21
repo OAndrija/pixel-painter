@@ -235,8 +235,6 @@ public class ProfileScreen extends ScreenAdapter {
         disposeTexture(pillBackgroundTexture);
 
         stage.dispose();
-
-        // Note: iconsAtlas is managed by AssetManager, don't dispose it here
     }
 
     private void disposeTexture(Texture texture) {
@@ -471,11 +469,60 @@ public class ProfileScreen extends ScreenAdapter {
         Button settingsButton = new Button(settingsStyle);
         settingsButton.add(settingsImage).size(verticalUnit * HEADER_ICON_SIZE);
 
+        // Enable transformation for scaling effects
+        settingsButton.setTransform(true);
+
         settingsButton.addListener(new ClickListener() {
+            private boolean wasPressed = false;
+
             @Override
-            public void clicked(InputEvent event, float x, float y) {
-                Gdx.app.log(TAG, "Settings button clicked");
-                game.setScreen(game.getSettingsScreen());
+            public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
+                Gdx.app.log(TAG, "Settings button touchDown");
+                wasPressed = true;
+
+                // Cancel any ongoing animations
+                settingsButton.clearActions();
+
+                // Scale down smoothly when pressed
+                settingsButton.addAction(Actions.scaleTo(0.90f, 0.90f, 0.1f));
+
+                return true;
+            }
+
+            @Override
+            public void touchUp(InputEvent event, float x, float y, int pointer, int button) {
+                Gdx.app.log(TAG, "Settings button touchUp");
+
+                // Cancel any ongoing animations
+                settingsButton.clearActions();
+
+                // Bounce back with overshoot effect
+                settingsButton.addAction(Actions.sequence(
+                    Actions.scaleTo(1.08f, 1.08f, 0.12f),
+                    Actions.scaleTo(1.0f, 1.0f, 0.1f)
+                ));
+
+                // Navigate to settings screen if it was a valid press
+                if (wasPressed) {
+                    Gdx.app.log(TAG, "Settings button clicked - navigating to settings");
+                    game.setScreen(game.getSettingsScreen());
+                    wasPressed = false;
+                }
+
+                super.touchUp(event, x, y, pointer, button);
+            }
+
+            @Override
+            public void exit(InputEvent event, float x, float y, int pointer, com.badlogic.gdx.scenes.scene2d.Actor toActor) {
+                // If mouse exits while pressed, animate back to normal
+                if (wasPressed && pointer == -1) {
+                    settingsButton.clearActions();
+                    settingsButton.addAction(Actions.sequence(
+                        Actions.scaleTo(1.08f, 1.08f, 0.12f),
+                        Actions.scaleTo(1.0f, 1.0f, 0.1f)
+                    ));
+                }
+                super.exit(event, x, y, pointer, toActor);
             }
         });
 

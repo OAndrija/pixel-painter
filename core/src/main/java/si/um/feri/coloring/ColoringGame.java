@@ -3,17 +3,25 @@ package si.um.feri.coloring;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.InputMultiplexer;
 import com.badlogic.gdx.assets.AssetManager;
-
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.TextureAtlas;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import si.um.feri.coloring.assets.AssetDescriptors;
+import si.um.feri.coloring.assets.RegionNames;
 import si.um.feri.coloring.common.GameManager;
 import si.um.feri.coloring.screen.*;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
+import si.um.feri.coloring.util.AtlasHelper;
+import si.um.feri.coloring.util.PixelArtGenerator;
 
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
+import si.um.feri.coloring.util.PixelArtLoader;
 
 public class ColoringGame extends Game {
 
@@ -99,12 +107,159 @@ public class ColoringGame extends Game {
             Gdx.app.log(TAG, "After increment - Images: " + GameManager.INSTANCE.getImagesCompleted());
             Gdx.app.log(TAG, "Progress saved");
 
+            // TEST PIXEL ART GENERATION
+            testPixelArtGeneration();
+
             setScreen(new IntroScreen(this));
             Gdx.app.log(TAG, "=== ColoringGame create() completed ===");
 
         } catch (Exception e) {
             Gdx.app.error(TAG, "Fatal error during initialization: " + e.getMessage(), e);
             Gdx.app.exit();
+        }
+    }
+
+    /**
+     * Test pixel art generation with ALL preset images from the atlas
+     * Only generates pixel art JSON files if they don't already exist
+     */
+    private void testPixelArtGeneration() {
+        Gdx.app.log(TAG, "=== Testing Pixel Art Generation (with caching) ===");
+
+        try {
+            // Get the GAMEPLAY atlas
+            TextureAtlas gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
+
+            // Print all regions in the atlas for debugging
+            AtlasHelper.printAllRegionNames(gameplayAtlas, "GAMEPLAY");
+
+            // Get all regions that match preset images
+            Array<String> presetImageNames = AtlasHelper.getRegionNamesWithPrefix(
+                gameplayAtlas,
+                "image_preset_"
+            );
+
+            Gdx.app.log(TAG, "Found " + presetImageNames.size + " preset images");
+
+            int processedCount = 0;
+            int skippedCount = 0;
+            int failedCount = 0;
+
+            // Process each image
+            for (String imageName : presetImageNames) {
+                try {
+                    // Generate output filename
+                    String outputPath = "pixelart/" + imageName + ".json";
+
+                    // Check if file already exists
+                    if (Gdx.files.local(outputPath).exists()) {
+                        Gdx.app.log(TAG, "⊙ CACHED: " + imageName + " (already exists)");
+
+                        // Verify the cached file is valid
+                        try {
+                            PixelArtGenerator.PixelArtData testData = PixelArtLoader.loadPixelArtData(outputPath);
+                            if (testData != null) {
+                                skippedCount++;
+                                continue;
+                            } else {
+                                Gdx.app.log(TAG, "  Invalid cached file, regenerating...");
+                            }
+                        } catch (Exception e) {
+                            Gdx.app.log(TAG, "  Error loading cached file, regenerating...");
+                        }
+                    }
+
+                    Gdx.app.log(TAG, "Processing: " + imageName);
+
+                    // Get the texture region from atlas
+                    TextureAtlas.AtlasRegion region = gameplayAtlas.findRegion(imageName);
+
+                    if (region == null) {
+                        Gdx.app.error(TAG, "Image not found in atlas: " + imageName);
+                        failedCount++;
+                        continue;
+                    }
+
+                    // Convert TextureRegion to Pixmap
+                    Pixmap pixmap = getPixmapFromRegion(region);
+
+                    if (pixmap == null) {
+                        Gdx.app.error(TAG, "Failed to create Pixmap for: " + imageName);
+                        failedCount++;
+                        continue;
+                    }
+
+                    // Process the image
+                    // Parameters: numColors=8, pixelSize=32
+                    PixelArtGenerator.processImage(pixmap, outputPath, 20, 64);
+
+                    Gdx.app.log(TAG, "✓ SUCCESS: " + imageName + " -> " + outputPath);
+
+                    // Test loading it back immediately
+                    PixelArtGenerator.PixelArtData testData = PixelArtLoader.loadPixelArtData(outputPath);
+                    if (testData != null) {
+                        Gdx.app.log(TAG, "  Verified! Size: " + testData.width + "x" + testData.height);
+                        processedCount++;
+                    } else {
+                        Gdx.app.error(TAG, "  Failed to verify generated file");
+                        failedCount++;
+                    }
+
+                    pixmap.dispose();
+
+                } catch (Exception e) {
+                    Gdx.app.error(TAG, "✗ FAILED: " + imageName + " - " + e.getMessage(), e);
+                    failedCount++;
+                }
+            }
+
+            Gdx.app.log(TAG, "=== Pixel Art Generation Complete ===");
+            Gdx.app.log(TAG, "  Newly processed: " + processedCount);
+            Gdx.app.log(TAG, "  Cached (skipped): " + skippedCount);
+            Gdx.app.log(TAG, "  Failed: " + failedCount);
+            Gdx.app.log(TAG, "  Total: " + presetImageNames.size);
+
+        } catch (Exception e) {
+            Gdx.app.error(TAG, "Error during pixel art generation test: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Extract Pixmap from TextureRegion
+     */
+    private Pixmap getPixmapFromRegion(TextureRegion region) {
+        try {
+            Texture texture = region.getTexture();
+
+            if (!texture.getTextureData().isPrepared()) {
+                texture.getTextureData().prepare();
+            }
+
+            Pixmap fullPixmap = texture.getTextureData().consumePixmap();
+
+            // Extract the region
+            Pixmap regionPixmap = new Pixmap(
+                region.getRegionWidth(),
+                region.getRegionHeight(),
+                fullPixmap.getFormat()
+            );
+
+            regionPixmap.drawPixmap(
+                fullPixmap,
+                0, 0,
+                region.getRegionX(),
+                region.getRegionY(),
+                region.getRegionWidth(),
+                region.getRegionHeight()
+            );
+
+            fullPixmap.dispose();
+
+            return regionPixmap;
+
+        } catch (Exception e) {
+            Gdx.app.error(TAG, "Error extracting pixmap from region: " + e.getMessage(), e);
+            return null;
         }
     }
 

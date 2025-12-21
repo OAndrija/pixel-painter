@@ -71,7 +71,7 @@ public class BottomNavBar extends Table {
         align(Align.bottom);
 
         Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pm.setColor(0.95f, 0.95f, 0.97f, 1f);
+        pm.setColor(Color.WHITE);
         pm.fill();
         Texture bg = new Texture(pm);
         pm.dispose();
