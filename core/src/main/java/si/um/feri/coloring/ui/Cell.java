@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import si.um.feri.coloring.screen.GameScreen;
@@ -16,6 +17,7 @@ public class Cell extends Actor {
     private final BitmapFont font;
 
     private Color currentColor = Color.WHITE;
+    private Color grayscaleBackground = null; // Store the grayscale version
     private CellState state = CellState.EMPTY;
 
     private int colorId = 0;
@@ -36,10 +38,20 @@ public class Cell extends Actor {
 
         boolean shouldDim = colorId == gameScreen.getSelectedColorId();
 
-        if (shouldDim && state == CellState.EMPTY) {
-            batch.setColor(batchColor.r * 0.8f, batchColor.g * 0.8f, batchColor.b * 0.8f, batchColor.a * 0.8f * parentAlpha);
+        // Determine which color to use for the cell background
+        Color displayColor;
+        if (state == CellState.EMPTY && grayscaleBackground != null && !isHudCell) {
+            // Interpolate between grayscale and white based on zoom level
+            displayColor = getInterpolatedBackgroundColor();
         } else {
-            batch.setColor(batchColor.r, batchColor.g, batchColor.b, batchColor.a * parentAlpha);
+            // Show actual color for filled cells or HUD cells
+            displayColor = batchColor;
+        }
+
+        if (shouldDim && state == CellState.EMPTY) {
+            batch.setColor(displayColor.r * 0.8f, displayColor.g * 0.8f, displayColor.b * 0.8f, displayColor.a * 0.8f * parentAlpha);
+        } else {
+            batch.setColor(displayColor.r, displayColor.g, displayColor.b, displayColor.a * parentAlpha);
         }
 
         colorTexture.draw(batch, getX(), getY(), getWidth(), getHeight());
@@ -66,6 +78,46 @@ public class Cell extends Actor {
         }
     }
 
+    /**
+     * Calculate the background color interpolated between grayscale and white based on zoom level.
+     * At ZOOM_MIN/zoomed out (0.3-0.6f): pure white background
+     * At ZOOM_MAX/zoomed in (1.5f): full grayscale (darkest)
+     * Smoothly interpolates in between
+     */
+    private Color getInterpolatedBackgroundColor() {
+        if (grayscaleBackground == null) {
+            return Color.WHITE;
+        }
+
+        float ZOOM_MIN = 0.3f;
+        float ZOOM_MAX = 1.5f;
+        float WHITE_THRESHOLD = 0.6f; // At this zoom and below, show pure white
+
+        float currentZoom = gameScreen.getCurrentZoom();
+
+        // Calculate interpolation factor (0 = white, 1 = full grayscale)
+        float interpolationFactor;
+
+        if (currentZoom <= WHITE_THRESHOLD) {
+            // At or below 0.6 zoom: pure white
+            interpolationFactor = 0f;
+        } else {
+            // Between 0.6 and 1.5: interpolate from white to full grayscale
+            float activeRange = ZOOM_MAX - WHITE_THRESHOLD;
+            float zoomProgress = (currentZoom - WHITE_THRESHOLD) / activeRange;
+            interpolationFactor = MathUtils.clamp(zoomProgress, 0f, 1f);
+        }
+
+        // Interpolate between white and grayscale
+        // At interpolationFactor = 0: pure white (1, 1, 1)
+        // At interpolationFactor = 1: full grayscale (dark based on target color)
+        float r = MathUtils.lerp(1f, grayscaleBackground.r, interpolationFactor);
+        float g = MathUtils.lerp(1f, grayscaleBackground.g, interpolationFactor);
+        float b = MathUtils.lerp(1f, grayscaleBackground.b, interpolationFactor);
+
+        return new Color(r, g, b, 1f);
+    }
+
     public void fill(Color color, int colorId) {
         this.currentColor = color;
         this.state = CellState.FILLED;
@@ -79,7 +131,31 @@ public class Cell extends Actor {
     public void clear() {
         this.currentColor = Color.WHITE;
         this.state = CellState.EMPTY;
-        setColor(Color.WHITE);
+        // When clearing, revert to grayscale background instead of white
+        if (grayscaleBackground != null && !isHudCell) {
+            setColor(grayscaleBackground);
+        } else {
+            setColor(Color.WHITE);
+        }
+    }
+
+    /**
+     * Set the target color for this cell and calculate its grayscale background.
+     * This should be called during grid initialization with the actual color from the palette.
+     *
+     * @param targetColor The color this cell should eventually be filled with
+     */
+    public void setTargetColor(Color targetColor) {
+        if (targetColor != null && !isHudCell) {
+            // Calculate grayscale using luminance formula (perceived brightness)
+            float luminance = 0.299f * targetColor.r + 0.587f * targetColor.g + 0.114f * targetColor.b;
+            this.grayscaleBackground = new Color(luminance, luminance, luminance, 1.0f);
+
+            // Set the initial color to grayscale for empty cells
+            if (state == CellState.EMPTY) {
+                setColor(grayscaleBackground);
+            }
+        }
     }
 
     public int getColorId() {

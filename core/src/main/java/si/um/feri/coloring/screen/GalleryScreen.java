@@ -47,8 +47,8 @@ public class GalleryScreen extends ScreenAdapter {
     private static final float SECTION_PAD = 2f;
 
     private static final int ITEMS_PER_ROW = 2;
-    private static final float ITEM_PADDING = 20f;
-    private static final float PREVIEW_SIZE = 400f;
+    private static final float ITEM_PADDING = 10f;
+    private static final float PREVIEW_SIZE = 480f;
 
     // ==================== TEXTURES ====================
     private Texture containerBackgroundTexture;
