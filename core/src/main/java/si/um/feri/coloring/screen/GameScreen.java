@@ -65,6 +65,8 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private Stage hudStage;
 
     private BitmapFont font16;
+    private BitmapFont font32;
+    private BitmapFont font48;
     private TextureAtlas gameplayAtlas;
 
     private Color selectedColor = Color.WHITE;
@@ -82,11 +84,13 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private float cellSize;
 
     private Table gridTable;
+    private ScrollPane hudScrollPane;
     private List<Cell> gameCells;
     private List<Cell> hudCells;
 
     private ShapeRenderer shapeRenderer;
     private boolean showBorders = true;
+    private boolean gestureStartedOnHud = false;
 
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
@@ -115,6 +119,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         // Load assets
         font16 = assetManager.get(AssetDescriptors.FONT16);
+        font32 = assetManager.get(AssetDescriptors.FONT32);
+        font48 = assetManager.get(AssetDescriptors.FONT48);
+
+
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
 
         // Get dimensions from pixel art data
@@ -182,11 +190,12 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private void setupInput() {
         GestureDetector gestureDetector = new GestureDetector(this);
         InputMultiplexer multiplexer = new InputMultiplexer(
-            gestureDetector,
-            hudStage,
+            hudStage,          // UI first
+            new GestureDetector(this),
             gameplayStage
         );
         Gdx.input.setInputProcessor(multiplexer);
+
     }
 
     private ImageButton createBackButton() {
@@ -371,7 +380,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
                     final int colorId = colorIndex;
 
                     if (cellColor != null) {
-                        final Cell colorCell = new Cell(this, font16, true);
+                        final Cell colorCell = new Cell(this, font48, true);
                         colorCell.setSize(cellSize, cellSize);
                         colorCell.fill(cellColor, colorId);
 
@@ -395,14 +404,13 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             pagesTable.add(page).padRight(10);
         }
 
-        // Horizontal ScrollPane
-        ScrollPane scrollPane = new ScrollPane(pagesTable);
-        scrollPane.setScrollingDisabled(false, true); // horizontal only
-        scrollPane.setFadeScrollBars(false);
-        scrollPane.setOverscroll(false, false);
-        scrollPane.setScrollbarsVisible(false);
+        hudScrollPane = new ScrollPane(pagesTable);
+        hudScrollPane.setScrollingDisabled(false, true);
+        hudScrollPane.setFadeScrollBars(false);
+        hudScrollPane.setOverscroll(false, false);
+        hudScrollPane.setScrollbarsVisible(false);
 
-        root.add(scrollPane)
+        root.add(hudScrollPane)
             .height(cellSize * rows)
             .expandX()
             .fillX();
@@ -503,23 +511,27 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     // ==================== GESTURE DETECTION ====================
 
     @Override
-    public boolean pinch(Vector2 initialPointer1, Vector2 initialPointer2, Vector2 pointer1, Vector2 pointer2) {
-        // Calculate distance between fingers
+    public boolean pinch(Vector2 initialPointer1, Vector2 initialPointer2,
+                         Vector2 pointer1, Vector2 pointer2) {
+
+        if (gestureStartedOnHud) {
+            return false;
+        }
+
         float initialDistance = initialPointer1.dst(initialPointer2);
         float currentDistance = pointer1.dst(pointer2);
 
-        // Calculate zoom factor with damping for better control
         float ratio = currentDistance / initialDistance;
-
-        // Apply damping: only zoom by a fraction of the finger movement
-        // This makes zoom feel more controlled and less jumpy
         float zoomChange = (ratio - 1.0f) * ZOOM_DAMPING;
-        float newZoom = currentZoom * (1.0f - zoomChange);
 
-        // Clamp and apply zoom immediately
-        currentZoom = MathUtils.clamp(newZoom, ZOOM_MIN, ZOOM_MAX);
+        currentZoom = MathUtils.clamp(
+            currentZoom * (1.0f - zoomChange),
+            ZOOM_MIN,
+            ZOOM_MAX
+        );
 
-        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+        OrthographicCamera camera =
+            (OrthographicCamera) gameplayViewport.getCamera();
         camera.zoom = currentZoom;
 
         clampCamera(camera);
@@ -528,18 +540,22 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         return true;
     }
 
+
     @Override
     public boolean pan(float x, float y, float deltaX, float deltaY) {
+        if (gestureStartedOnHud) {
+            return false; // HUD handles it
+        }
+
         OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
 
-        // Direct 1:1 translation with zoom factor (Google Maps style)
         camera.translate(-deltaX * currentZoom, deltaY * currentZoom);
-
         clampCamera(camera);
         camera.update();
 
         return true;
     }
+
 
     private void clampCamera(OrthographicCamera camera) {
         float effectiveViewportWidth = camera.viewportWidth * camera.zoom;
@@ -588,7 +604,19 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     public boolean zoom(float initialDistance, float distance) { return false; }
 
     @Override
-    public boolean touchDown(float x, float y, int pointer, int button) { return false; }
+    public boolean touchDown(float x, float y, int pointer, int button) {
+        // Convert screen coords to HUD stage coords
+        Vector2 hudCoords = hudStage.screenToStageCoordinates(new Vector2(x, y));
+
+        // Check if touch is inside HUD ScrollPane
+        gestureStartedOnHud = hudScrollPane.hit(
+            hudCoords.x,
+            hudCoords.y,
+            true
+        ) != null;
+
+        return false; // IMPORTANT: don't consume, let Scene2D receive it
+    }
 
     @Override
     public boolean tap(float x, float y, int count, int button) { return false; }
@@ -600,7 +628,11 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     public boolean fling(float velocityX, float velocityY, int button) { return false; }
 
     @Override
-    public boolean panStop(float x, float y, int pointer, int button) { return false; }
+    public boolean panStop(float x, float y, int pointer, int button) {
+        gestureStartedOnHud = false;
+        return false;
+    }
+
 
     @Override
     public void pinchStop() {}
