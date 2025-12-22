@@ -10,9 +10,9 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
-import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Stage;
+import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
@@ -53,6 +53,7 @@ public class LibraryScreen extends ScreenAdapter {
 
     // ==================== TEXTURES ====================
     private Texture containerBackgroundTexture;
+    private Array<Texture> previewTextures; // Store generated textures for cleanup
 
     // ==================== OTHER RESOURCES ====================
     private final ColoringGame game;
@@ -61,10 +62,8 @@ public class LibraryScreen extends ScreenAdapter {
     private final TextureAtlas gameplayAtlas;
     private final Skin skin;
 
-    // Pixel art rendering
-    private ShapeRenderer shapeRenderer;
+    // Pixel art items
     private Array<PixelArtItem> pixelArtItems;
-    private Array<Table> itemCells;
     private boolean pixelArtInitialized = false;
 
     public LibraryScreen(ColoringGame game) {
@@ -74,11 +73,8 @@ public class LibraryScreen extends ScreenAdapter {
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
         skin = assetManager.get(AssetDescriptors.SKIN);
 
-        shapeRenderer = new ShapeRenderer();
-        shapeRenderer.setAutoShapeType(true);
-
         pixelArtItems = new Array<>();
-        itemCells = new Array<>();
+        previewTextures = new Array<>();
 
         createTextures();
     }
@@ -112,15 +108,13 @@ public class LibraryScreen extends ScreenAdapter {
 
         buildUI();
     }
+
     @Override
     public void render(float delta) {
         ScreenUtils.clear(COLOR_BACKGROUND_CLEAR);
 
         stage.act(delta);
         stage.draw();
-
-        // Draw pixel art previews AFTER the stage
-        renderAllPreviews();
 
         game.getNavStage().act(delta);
         game.getNavStage().draw();
@@ -129,9 +123,15 @@ public class LibraryScreen extends ScreenAdapter {
     @Override
     public void dispose() {
         stage.dispose();
-        if (shapeRenderer != null) {
-            shapeRenderer.dispose();
+
+        // Dispose all generated preview textures
+        for (Texture texture : previewTextures) {
+            if (texture != null) {
+                texture.dispose();
+            }
         }
+        previewTextures.clear();
+
         if (containerBackgroundTexture != null) {
             containerBackgroundTexture.dispose();
         }
@@ -151,7 +151,14 @@ public class LibraryScreen extends ScreenAdapter {
 
     private void buildUI() {
         stage.clear();
-        itemCells.clear();
+
+        // Clear old textures
+        for (Texture texture : previewTextures) {
+            if (texture != null) {
+                texture.dispose();
+            }
+        }
+        previewTextures.clear();
 
         float screenW = stage.getViewport().getWorldWidth();
         float screenH = stage.getViewport().getWorldHeight();
@@ -230,9 +237,6 @@ public class LibraryScreen extends ScreenAdapter {
             Table itemCell = createItemCell(item, itemCount, verticalUnit);
             gridTable.add(itemCell).size(PREVIEW_SIZE + ITEM_PADDING * 2, PREVIEW_SIZE + 80);
 
-            // Store cell reference for rendering
-            itemCells.add(itemCell);
-
             itemCount++;
         }
 
@@ -269,6 +273,19 @@ public class LibraryScreen extends ScreenAdapter {
     private Table createItemCell(PixelArtItem item, int index, float verticalUnit) {
         Table cell = new Table();
 
+        // Generate preview texture and create Image actor
+        Texture previewTexture = generatePreviewTexture(item, (int)PREVIEW_SIZE);
+        if (previewTexture != null) {
+            previewTextures.add(previewTexture); // Track for cleanup
+            Image previewImage = new Image(previewTexture);
+            cell.add(previewImage).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
+        } else {
+            // Fallback: empty space if texture generation failed
+            Table placeholder = new Table();
+            placeholder.setSize(PREVIEW_SIZE, PREVIEW_SIZE);
+            cell.add(placeholder).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
+        }
+
         // Item name label
         BitmapFont nameFont = assetManager.get(AssetDescriptors.FONT48);
         Label.LabelStyle nameStyle = new Label.LabelStyle(nameFont, COLOR_TEXT_PRIMARY);
@@ -281,16 +298,8 @@ public class LibraryScreen extends ScreenAdapter {
         Label statusLabel = new Label("New", statusStyle);
         statusLabel.setAlignment(Align.center);
 
-        // Add placeholder for preview (actual rendering happens in renderAllPreviews)
-        Table previewArea = new Table();
-        previewArea.setSize(PREVIEW_SIZE, PREVIEW_SIZE);
-
-        cell.add(previewArea).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
         cell.add(nameLabel).padTop(5).row();
         cell.add(statusLabel).padTop(2);
-
-        // Store the index for rendering
-        cell.setUserObject(index);
 
         // ========== ADD CLICK LISTENER ==========
         cell.addListener(new ClickListener() {
@@ -327,9 +336,6 @@ public class LibraryScreen extends ScreenAdapter {
      * ONLY INCLUDE ITEMS THAT HAVE NOT BEEN STARTED (no progress)
      */
     private void initializePixelArtItems() {
-        // ALWAYS reinitialize to pick up fresh progress data
-        // Removed the check: if (pixelArtItems.size > 0) return;
-
         pixelArtItems.clear();
 
         // Get all preset image names from the atlas
@@ -420,80 +426,69 @@ public class LibraryScreen extends ScreenAdapter {
         Gdx.app.log(TAG, "  Not Started (shown in Library): " + pixelArtItems.size);
     }
 
-    // ==================== RENDERING ====================
+    // ==================== PREVIEW GENERATION ====================
 
     /**
-     * Render all pixel art previews using Stage coordinates
+     * Generate a texture showing the pixel art preview in grayscale (not started)
      */
-    private void renderAllPreviews() {
-        shapeRenderer.setProjectionMatrix(stage.getCamera().combined);
+    private Texture generatePreviewTexture(PixelArtItem item, int maxSize) {
+        if (!item.isLoaded()) return null;
 
-        for (int i = 0; i < pixelArtItems.size && i < itemCells.size; i++) {
-            PixelArtItem item = pixelArtItems.get(i);
-            Table cell = itemCells.get(i);
+        try {
+            // Calculate pixel size to fit within preview area
+            float pixelSize = Math.min(
+                (float)maxSize / item.getPixelArtData().width,
+                (float)maxSize / item.getPixelArtData().height
+            );
 
-            if (!item.isLoaded()) continue;
+            // Create pixmap for the preview
+            Pixmap pixmap = new Pixmap(maxSize, maxSize, Pixmap.Format.RGBA8888);
 
-            // Check if cell is visible on screen
-            if (!cell.isVisible()) continue;
+            // Fill with transparent background
+            pixmap.setColor(0, 0, 0, 0);
+            pixmap.fill();
 
-            // Get the cell's position in stage coordinates
-            com.badlogic.gdx.math.Vector2 pos = cell.localToStageCoordinates(new com.badlogic.gdx.math.Vector2(0, 0));
+            // Center the preview
+            float totalWidth = item.getPixelArtData().width * pixelSize;
+            float totalHeight = item.getPixelArtData().height * pixelSize;
+            int offsetX = (int)((maxSize - totalWidth) / 2f);
+            int offsetY = (int)((maxSize - totalHeight) / 2f);
 
-            // Check if the cell is within visible bounds (with some margin)
-            float screenHeight = stage.getViewport().getWorldHeight();
-            float navBarHeight = game.getNavBar().getHeight();
+            // Draw all pixels in grayscale (showing the full outline)
+            for (int y = 0; y < item.getPixelArtData().height; y++) {
+                for (int x = 0; x < item.getPixelArtData().width; x++) {
+                    int colorIndex = item.getPixelArtData().pixelData[y][x];
 
-            // Only render if within screen bounds
-            if (pos.y + PREVIEW_SIZE > 0 && pos.y < screenHeight - navBarHeight) {
-                shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
-                // Render at the cell's position with padding
-                renderPreview(item, pos.x + ITEM_PADDING, pos.y + 30, PREVIEW_SIZE);
-                shapeRenderer.end();
-            }
-        }
-    }
+                    // Skip pixels that shouldn't be colored (colorId = 0)
+                    if (colorIndex <= 0) continue;
 
-    /**
-     * Render a single pixel art preview - show all pixels in grayscale (not started yet)
-     */
-    private void renderPreview(PixelArtItem item, float startX, float startY, float maxSize) {
-        if (!item.isLoaded()) return;
+                    int pixelX = offsetX + (int)(x * pixelSize);
+                    int pixelY = offsetY + (int)(y * pixelSize);
 
-        // Calculate pixel size to fit within preview area
-        float pixelSize = Math.min(
-            maxSize / item.getPixelArtData().width,
-            maxSize / item.getPixelArtData().height
-        );
+                    // Show grayscale for all pixels (nothing colored yet)
+                    if (colorIndex > 0 && colorIndex < item.getPaletteColors().length) {
+                        Color targetColor = item.getPaletteColors()[colorIndex];
+                        if (targetColor != null) {
+                            // Calculate grayscale using luminance formula
+                            float luminance = 0.299f * targetColor.r + 0.587f * targetColor.g + 0.114f * targetColor.b;
+                            Color drawColor = new Color(luminance, luminance, luminance, 1.0f);
 
-        // Center the preview
-        float totalWidth = item.getPixelArtData().width * pixelSize;
-        float totalHeight = item.getPixelArtData().height * pixelSize;
-        float offsetX = (maxSize - totalWidth) / 2f;
-        float offsetY = (maxSize - totalHeight) / 2f;
-
-        // Draw all pixels in grayscale (showing the full outline)
-        for (int y = 0; y < item.getPixelArtData().height; y++) {
-            for (int x = 0; x < item.getPixelArtData().width; x++) {
-                int colorIndex = item.getPixelArtData().pixelData[y][x];
-
-                // Skip pixels that shouldn't be colored (colorId = 0)
-                if (colorIndex <= 0) continue;
-
-                float pixelX = startX + offsetX + (x * pixelSize);
-                float pixelY = startY + offsetY + ((item.getPixelArtData().height - 1 - y) * pixelSize);
-
-                // Show grayscale for all pixels (nothing colored yet)
-                if (colorIndex > 0 && colorIndex < item.getPaletteColors().length) {
-                    Color targetColor = item.getPaletteColors()[colorIndex];
-                    if (targetColor != null) {
-                        // Calculate grayscale using luminance formula
-                        float luminance = 0.299f * targetColor.r + 0.587f * targetColor.g + 0.114f * targetColor.b;
-                        shapeRenderer.setColor(luminance, luminance, luminance, 1.0f);
-                        shapeRenderer.rect(pixelX, pixelY, pixelSize, pixelSize);
+                            // Draw the pixel
+                            pixmap.setColor(drawColor);
+                            pixmap.fillRectangle(pixelX, pixelY, (int)Math.ceil(pixelSize), (int)Math.ceil(pixelSize));
+                        }
                     }
                 }
             }
+
+            Texture texture = new Texture(pixmap);
+            pixmap.dispose();
+
+            return texture;
+
+        } catch (Exception e) {
+            Gdx.app.error(TAG, "Error generating preview for " + item.getDisplayName(), e);
+            return null;
         }
     }
 }
