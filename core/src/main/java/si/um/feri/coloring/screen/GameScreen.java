@@ -18,6 +18,7 @@ import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.ImageButton;
+import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
@@ -337,57 +338,81 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private Actor createHudGrid() {
-        Table hudGrid = new Table();
-        hudGrid.defaults().size(hudViewport.getScreenWidth() / 5f);
-        hudGrid.setFillParent(true);
-        hudGrid.bottom();
+
+        // Root container at bottom
+        Table root = new Table();
+        root.setFillParent(true);
+        root.bottom();
+
+        // This table will scroll horizontally
+        Table pagesTable = new Table();
 
         Color[] paletteColors = pixelArtItem.getPaletteColors();
-
-        int numColors = paletteColors.length - 1;
+        int numColors = paletteColors.length - 1; // skip 0
+        int colorsPerPage = 10;
         int columns = 5;
-        int rows = (int) Math.ceil((double) numColors / columns);
+        int rows = 2;
 
         float cellSize = hudViewport.getScreenWidth() / columns;
 
         int colorIndex = 1;
 
-        for (int row = 0; row < rows; row++) {
-            for (int col = 0; col < columns; col++) {
-                if (colorIndex >= paletteColors.length) {
-                    break;
+        while (colorIndex <= numColors) {
+
+            // One "page" = 2x5
+            Table page = new Table();
+
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < columns; c++) {
+
+                    if (colorIndex > numColors) break;
+
+                    final Color cellColor = paletteColors[colorIndex];
+                    final int colorId = colorIndex;
+
+                    if (cellColor != null) {
+                        final Cell colorCell = new Cell(this, font16, true);
+                        colorCell.setSize(cellSize, cellSize);
+                        colorCell.fill(cellColor, colorId);
+
+                        colorCell.addListener(new ClickListener() {
+                            @Override
+                            public void clicked(InputEvent event, float x, float y) {
+                                handleColorSelection(colorCell, cellColor, colorId);
+                            }
+                        });
+
+                        page.add(colorCell).size(cellSize, cellSize);
+                        hudCells.add(colorCell);
+                    }
+
+                    colorIndex++;
                 }
-
-                final Color cellColor = paletteColors[colorIndex];
-                final int colorId = colorIndex;
-
-                if (cellColor != null) {
-                    final Cell colorCell = new Cell(this, font16, true);
-                    colorCell.setSize(cellSize, cellSize);
-                    colorCell.fill(cellColor, colorId);
-
-                    colorCell.addListener(new ClickListener() {
-                        @Override
-                        public void clicked(InputEvent event, float x, float y) {
-                            handleColorSelection(colorCell, cellColor, colorId);
-                        }
-                    });
-
-                    hudGrid.add(colorCell).size(cellSize, cellSize);
-                    hudCells.add(colorCell);
-                }
-
-                colorIndex++;
+                page.row();
             }
-            hudGrid.row();
+
+            // Add one full page next to previous
+            pagesTable.add(page).padRight(10);
         }
 
+        // Horizontal ScrollPane
+        ScrollPane scrollPane = new ScrollPane(pagesTable);
+        scrollPane.setScrollingDisabled(false, true); // horizontal only
+        scrollPane.setFadeScrollBars(false);
+        scrollPane.setOverscroll(false, false);
+        scrollPane.setScrollbarsVisible(false);
+
+        root.add(scrollPane)
+            .height(cellSize * rows)
+            .expandX()
+            .fillX();
+
+        // Select first color by default
         if (!hudCells.isEmpty()) {
-            Cell firstCell = hudCells.get(0);
-            handleColorSelection(firstCell, paletteColors[1], 1);
+            handleColorSelection(hudCells.get(0), paletteColors[1], 1);
         }
 
-        return hudGrid;
+        return root;
     }
 
     private void handleColorSelection(Cell colorCell, Color color, int colorId) {
