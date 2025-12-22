@@ -131,7 +131,7 @@ public class ColoringGame extends Game {
             TextureAtlas gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
 
             // Print all regions in the atlas for debugging
-            AtlasHelper.printAllRegionNames(gameplayAtlas, "GAMEPLAY");
+//            AtlasHelper.printAllRegionNames(gameplayAtlas, "GAMEPLAY");
 
             // Get all regions that match preset images
             Array<String> presetImageNames = AtlasHelper.getRegionNamesWithPrefix(

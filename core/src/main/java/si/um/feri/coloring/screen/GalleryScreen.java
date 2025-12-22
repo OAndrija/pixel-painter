@@ -25,6 +25,7 @@ import com.badlogic.gdx.utils.ScreenUtils;
 
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
+import si.um.feri.coloring.common.ProgressManager;
 import si.um.feri.coloring.model.PixelArtItem;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
 import si.um.feri.coloring.util.PixelArtLoader;
@@ -105,19 +106,14 @@ public class GalleryScreen extends ScreenAdapter {
 
         setInput();
 
-        // Only initialize and load pixel art the first time
-        if (!pixelArtInitialized) {
-            Gdx.app.log(TAG, "First time loading gallery - initializing pixel art...");
-            initializePixelArtItems();
-            loadAllPixelArt();
-            pixelArtInitialized = true;
-        } else {
-            Gdx.app.log(TAG, "Gallery already initialized - using cached data");
-        }
+        // Always reinitialize to get fresh list of all items
+        Gdx.app.log(TAG, "Reloading gallery - reinitializing pixel art...");
+        initializePixelArtItems();
+        loadAllPixelArt();
+        pixelArtInitialized = true;
 
         buildUI();
     }
-
     @Override
     public void render(float delta) {
         ScreenUtils.clear(COLOR_BACKGROUND_CLEAR);
@@ -346,11 +342,8 @@ public class GalleryScreen extends ScreenAdapter {
      * Initialize the list of pixel art items by discovering all preset images from atlas
      */
     private void initializePixelArtItems() {
-        // Only initialize if not already done
-        if (pixelArtItems.size > 0) {
-            Gdx.app.log(TAG, "Pixel art items already initialized, skipping...");
-            return;
-        }
+        // ALWAYS reinitialize to pick up fresh progress data
+        // Removed the check: if (pixelArtItems.size > 0) return;
 
         pixelArtItems.clear();
 
@@ -384,13 +377,15 @@ public class GalleryScreen extends ScreenAdapter {
 
     /**
      * Load all pixel art data (only loads items that haven't been loaded yet)
+     * Filter to ONLY show items with progress > 0% (started)
      */
     private void loadAllPixelArt() {
-        Gdx.app.log(TAG, "=== Loading Pixel Art ===");
+        Gdx.app.log(TAG, "=== Loading Pixel Art (Gallery - Started) ===");
 
         int loadedCount = 0;
         int cachedCount = 0;
         int failedCount = 0;
+        Array<PixelArtItem> startedItems = new Array<>();
 
         for (PixelArtItem item : pixelArtItems) {
             try {
@@ -398,23 +393,31 @@ public class GalleryScreen extends ScreenAdapter {
                 if (item.isLoaded()) {
                     Gdx.app.log(TAG, "⊙ CACHED: " + item.getDisplayName() + " (already in memory)");
                     cachedCount++;
-                    continue;
+                } else {
+                    Gdx.app.log(TAG, "Loading: " + item.getDisplayName() + " (" + item.getFileName() + ")");
+
+                    // Load pixel art data
+                    item.setPixelArtData(PixelArtLoader.loadPixelArtData(item.getFileName()));
+
+                    // Load palette colors
+                    item.setPaletteColors(PixelArtLoader.loadPaletteColors(item.getFileName()));
+
+                    if (item.isLoaded()) {
+                        Gdx.app.log(TAG, "✓ " + item.getDisplayName() + " loaded successfully");
+                        loadedCount++;
+                    } else {
+                        Gdx.app.error(TAG, "✗ " + item.getDisplayName() + " failed to load");
+                        failedCount++;
+                        continue;
+                    }
                 }
 
-                Gdx.app.log(TAG, "Loading: " + item.getDisplayName() + " (" + item.getFileName() + ")");
+                // Load user progress
+                ProgressManager.INSTANCE.loadProgress(item);
 
-                // Load pixel art data
-                item.setPixelArtData(PixelArtLoader.loadPixelArtData(item.getFileName()));
-
-                // Load palette colors
-                item.setPaletteColors(PixelArtLoader.loadPaletteColors(item.getFileName()));
-
-                if (item.isLoaded()) {
-                    Gdx.app.log(TAG, "✓ " + item.getDisplayName() + " loaded successfully");
-                    loadedCount++;
-                } else {
-                    Gdx.app.error(TAG, "✗ " + item.getDisplayName() + " failed to load");
-                    failedCount++;
+                // Only include items that have been started (progress > 0%)
+                if (item.getCompletionPercentage() > 0f) {
+                    startedItems.add(item);
                 }
 
             } catch (Exception e) {
@@ -423,13 +426,16 @@ public class GalleryScreen extends ScreenAdapter {
             }
         }
 
+        // Replace pixelArtItems with only started items
+        pixelArtItems.clear();
+        pixelArtItems.addAll(startedItems);
+
         Gdx.app.log(TAG, "=== Pixel Art Loading Complete ===");
         Gdx.app.log(TAG, "  Newly loaded: " + loadedCount);
         Gdx.app.log(TAG, "  Cached (in memory): " + cachedCount);
         Gdx.app.log(TAG, "  Failed: " + failedCount);
-        Gdx.app.log(TAG, "  Total: " + pixelArtItems.size);
+        Gdx.app.log(TAG, "  Started (shown in Gallery): " + pixelArtItems.size);
     }
-
     // ==================== RENDERING ====================
 
     /**
@@ -465,7 +471,7 @@ public class GalleryScreen extends ScreenAdapter {
     }
 
     /**
-     * Render a single pixel art preview
+     * Render a single pixel art preview showing user progress
      */
     private void renderPreview(PixelArtItem item, float startX, float startY, float maxSize) {
         if (!item.isLoaded()) return;
@@ -487,16 +493,34 @@ public class GalleryScreen extends ScreenAdapter {
             for (int x = 0; x < item.getPixelArtData().width; x++) {
                 int colorIndex = item.getPixelArtData().pixelData[y][x];
 
-                if (colorIndex > 0 && colorIndex < item.getPaletteColors().length) {
-                    Color color = item.getPaletteColors()[colorIndex];
+                // Skip pixels that shouldn't be colored (colorId = 0)
+                if (colorIndex <= 0) continue;
 
-                    if (color != null) {
-                        shapeRenderer.setColor(color);
+                float pixelX = startX + offsetX + (x * pixelSize);
+                float pixelY = startY + offsetY + ((item.getPixelArtData().height - 1 - y) * pixelSize);
 
-                        float pixelX = startX + offsetX + (x * pixelSize);
-                        float pixelY = startY + offsetY + ((item.getPixelArtData().height - 1 - y) * pixelSize);
+                // Check if user has colored this pixel
+                if (item.isPixelColored(y, x)) {
+                    // Show user's color
+                    Integer userColorId = item.getPixelColorId(y, x);
 
-                        shapeRenderer.rect(pixelX, pixelY, pixelSize, pixelSize);
+                    if (userColorId != null && userColorId > 0 && userColorId < item.getPaletteColors().length) {
+                        Color color = item.getPaletteColors()[userColorId];
+                        if (color != null) {
+                            shapeRenderer.setColor(color);
+                            shapeRenderer.rect(pixelX, pixelY, pixelSize, pixelSize);
+                        }
+                    }
+                } else {
+                    // Show grayscale background for uncolored pixels
+                    if (colorIndex > 0 && colorIndex < item.getPaletteColors().length) {
+                        Color targetColor = item.getPaletteColors()[colorIndex];
+                        if (targetColor != null) {
+                            // Calculate grayscale using luminance formula (same as Cell class)
+                            float luminance = 0.299f * targetColor.r + 0.587f * targetColor.g + 0.114f * targetColor.b;
+                            shapeRenderer.setColor(luminance, luminance, luminance, 1.0f);
+                            shapeRenderer.rect(pixelX, pixelY, pixelSize, pixelSize);
+                        }
                     }
                 }
             }

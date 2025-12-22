@@ -4,7 +4,7 @@ import com.badlogic.gdx.graphics.Color;
 import si.um.feri.coloring.util.PixelArtGenerator.PixelArtData;
 
 /**
- * Represents a pixel art item in the gallery
+ * Represents a pixel art item in the gallery with progress tracking
  */
 public class PixelArtItem {
 
@@ -15,6 +15,10 @@ public class PixelArtItem {
     private Color[] paletteColors;
     private boolean isCompleted;
     private boolean isLocked;
+
+    // Progress tracking: stores which pixels have been colored by the user
+    // null = not colored yet, otherwise stores the color ID
+    private Integer[][] userProgress;
 
     public PixelArtItem(String id, String displayName, String fileName) {
         this.id = id;
@@ -29,7 +33,8 @@ public class PixelArtItem {
         this.isLocked = isLocked;
     }
 
-    // Getters and setters
+    // ==================== GETTERS & SETTERS ====================
+
     public String getId() {
         return id;
     }
@@ -48,6 +53,11 @@ public class PixelArtItem {
 
     public void setPixelArtData(PixelArtData pixelArtData) {
         this.pixelArtData = pixelArtData;
+
+        // Initialize progress array when pixel art data is loaded
+        if (pixelArtData != null && userProgress == null) {
+            initializeProgress();
+        }
     }
 
     public Color[] getPaletteColors() {
@@ -78,6 +88,125 @@ public class PixelArtItem {
         return pixelArtData != null && paletteColors != null;
     }
 
+    // ==================== PROGRESS TRACKING ====================
+
+    /**
+     * Initialize the progress tracking array
+     */
+    private void initializeProgress() {
+        if (pixelArtData != null) {
+            userProgress = new Integer[pixelArtData.height][pixelArtData.width];
+            // All cells start as null (not colored)
+        }
+    }
+
+    /**
+     * Get user progress array (which pixels have been colored)
+     */
+    public Integer[][] getUserProgress() {
+        if (userProgress == null && pixelArtData != null) {
+            initializeProgress();
+        }
+        return userProgress;
+    }
+
+    /**
+     * Set user progress (when loading from save file)
+     */
+    public void setUserProgress(Integer[][] progress) {
+        this.userProgress = progress;
+    }
+
+    /**
+     * Mark a pixel as colored by the user
+     */
+    public void setPixelColored(int row, int col, int colorId) {
+        if (userProgress == null) {
+            initializeProgress();
+        }
+
+        if (row >= 0 && row < userProgress.length &&
+            col >= 0 && col < userProgress[0].length) {
+            userProgress[row][col] = colorId;
+        }
+    }
+
+    /**
+     * Clear a pixel (user uncolored it)
+     */
+    public void clearPixel(int row, int col) {
+        if (userProgress != null &&
+            row >= 0 && row < userProgress.length &&
+            col >= 0 && col < userProgress[0].length) {
+            userProgress[row][col] = null;
+        }
+    }
+
+    /**
+     * Check if a specific pixel has been colored by the user
+     */
+    public boolean isPixelColored(int row, int col) {
+        if (userProgress == null) return false;
+        if (row < 0 || row >= userProgress.length) return false;
+        if (col < 0 || col >= userProgress[0].length) return false;
+        return userProgress[row][col] != null;
+    }
+
+    /**
+     * Get the color ID the user colored this pixel with
+     */
+    public Integer getPixelColorId(int row, int col) {
+        if (userProgress == null) return null;
+        if (row < 0 || row >= userProgress.length) return null;
+        if (col < 0 || col >= userProgress[0].length) return null;
+        return userProgress[row][col];
+    }
+
+    /**
+     * Calculate completion percentage (0.0 to 1.0)
+     */
+    public float getCompletionPercentage() {
+        if (userProgress == null || pixelArtData == null) return 0f;
+
+        int totalPixels = 0;
+        int coloredPixels = 0;
+
+        for (int row = 0; row < pixelArtData.height; row++) {
+            for (int col = 0; col < pixelArtData.width; col++) {
+                // Only count pixels that should be colored (colorId > 0)
+                if (pixelArtData.pixelData[row][col] > 0) {
+                    totalPixels++;
+                    if (isPixelColored(row, col)) {
+                        coloredPixels++;
+                    }
+                }
+            }
+        }
+
+        return totalPixels > 0 ? (float) coloredPixels / totalPixels : 0f;
+    }
+
+    /**
+     * Check if all pixels are colored (100% complete)
+     */
+    public boolean isFullyColored() {
+        return getCompletionPercentage() >= 1.0f;
+    }
+
+    /**
+     * Clear all progress (reset the image)
+     */
+    public void resetProgress() {
+        if (userProgress != null) {
+            for (int row = 0; row < userProgress.length; row++) {
+                for (int col = 0; col < userProgress[0].length; col++) {
+                    userProgress[row][col] = null;
+                }
+            }
+        }
+        isCompleted = false;
+    }
+
     @Override
     public String toString() {
         return "PixelArtItem{" +
@@ -87,6 +216,7 @@ public class PixelArtItem {
             ", isCompleted=" + isCompleted +
             ", isLocked=" + isLocked +
             ", isLoaded=" + isLoaded() +
+            ", completion=" + (int)(getCompletionPercentage() * 100) + "%" +
             '}';
     }
 }

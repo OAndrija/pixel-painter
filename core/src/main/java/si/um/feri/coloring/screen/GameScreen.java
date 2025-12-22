@@ -32,6 +32,7 @@ import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.assets.RegionNames;
 import si.um.feri.coloring.common.GameManager;
+import si.um.feri.coloring.common.ProgressManager;
 import si.um.feri.coloring.model.PixelArtItem;
 import si.um.feri.coloring.ui.Cell;
 
@@ -235,21 +236,28 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private void handleBackButton() {
-        boolean allCellsFilled = true;
-        for (Cell cell : gameCells) {
-            if (cell.isEmpty()) {
-                allCellsFilled = false;
-                break;
-            }
-        }
+        // Save progress before leaving
+        ProgressManager.INSTANCE.saveProgress(pixelArtItem);
 
-        if (allCellsFilled) {
+        // Check if completed
+        if (pixelArtItem.isFullyColored()) {
             Gdx.app.log(TAG, "Pixel art completed!");
             pixelArtItem.setCompleted(true);
             GameManager.INSTANCE.incrementImagesCompleted();
+            ProgressManager.INSTANCE.saveProgress(pixelArtItem);
         }
 
-        game.setScreen(new GalleryScreen(game));
+        // Navigate based on completion percentage
+        // If just started (very low %), go to Gallery to show progress
+        // If coming from Gallery or has significant progress, go to Gallery
+        if (pixelArtItem.getCompletionPercentage() > 0f) {
+            Gdx.app.log(TAG, "Returning to Gallery (progress: " + pixelArtItem.getCompletionPercentage() + "%)");
+            game.setScreen(game.getGalleryScreen());
+        } else {
+            // If somehow 0% (no changes made), return to Library
+            Gdx.app.log(TAG, "Returning to Library (no progress made)");
+            game.setScreen(game.getLibraryScreen());
+        }
     }
 
     private Table createGameGrid(float cellSize) {
@@ -261,9 +269,13 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         int[][] pixelData = pixelArtItem.getPixelArtData().pixelData;
         Color[] paletteColors = pixelArtItem.getPaletteColors();
+        Integer[][] userProgress = pixelArtItem.getUserProgress();
 
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
+                final int finalRow = row;
+                final int finalCol = column;
+
                 final Cell cell = new Cell(this, chosenFont, false);
                 cell.setSize(cellSize, cellSize);
 
@@ -277,10 +289,21 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
                     }
                 }
 
+                // ========== RESTORE USER PROGRESS ==========
+                if (userProgress != null && pixelArtItem.isPixelColored(row, column)) {
+                    Integer savedColorId = pixelArtItem.getPixelColorId(row, column);
+                    if (savedColorId != null && savedColorId < paletteColors.length) {
+                        Color savedColor = paletteColors[savedColorId];
+                        if (savedColor != null) {
+                            cell.fill(savedColor, savedColorId);
+                        }
+                    }
+                }
+
                 cell.addListener(new ClickListener() {
                     @Override
                     public void clicked(InputEvent event, float x, float y) {
-                        handleCellClick(cell);
+                        handleCellClick(cell, finalRow, finalCol);
                     }
                 });
 
@@ -293,12 +316,22 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         return grid;
     }
 
-    private void handleCellClick(Cell cell) {
+    private void handleCellClick(Cell cell, int row, int col) {
         if (cell.isEmpty() && cell.getColorId() == selectedColorId) {
             cell.fill(selectedColor, selectedColorId);
+
+            // Save progress
+            pixelArtItem.setPixelColored(row, col, selectedColorId);
+            GameManager.INSTANCE.incrementPixelsColored();
+
             Gdx.app.log(TAG, "Cell filled with color " + selectedColorId);
         } else if (!cell.isEmpty() && cell.getColorId() == selectedColorId) {
             cell.clear();
+
+            // Save progress
+            pixelArtItem.clearPixel(row, col);
+            GameManager.INSTANCE.decrementPixelsColored();
+
             Gdx.app.log(TAG, "Cell cleared");
         }
     }
