@@ -41,9 +41,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     // Zoom and pan constants
     private static final float ZOOM_MIN = 0.3f;
-    private static final float ZOOM_MAX = 1.5f;
-    private static final float PAN_SPEED = 0.3f;
-    private static final float ZOOM_SPEED = 0.1f;
+    private static final float ZOOM_MAX = 5f;
+    private static final float ZOOM_DAMPING = 0.15f; // Controls zoom sensitivity (lower = slower)
+    private static final float MIN_CELL_SIZE = 45f;
 
     // Border constants
     private static final float BORDER_WIDTH = 0.5f;
@@ -68,6 +68,11 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private Color selectedColor = Color.WHITE;
     private int selectedColorId = 0;
 
+    private float worldWidth;
+    private float worldHeight;
+    private float worldPaddingSides = 0.2f; // 20% padding on left/right/top
+    private float worldPaddingBottom = 0.4f; // 40% padding at bottom for HUD
+
     private int rows;
     private int columns;
 
@@ -81,11 +86,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private ShapeRenderer shapeRenderer;
     private boolean showBorders = true;
 
-    /**
-     * Create a new GameScreen for a specific pixel art item
-     * @param game The main game instance
-     * @param pixelArtItem The pixel art item to render (must be loaded)
-     */
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
         this.assetManager = game.getAssetManager();
@@ -121,12 +121,43 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         Gdx.app.log(TAG, "Grid dimensions: " + columns + "x" + rows);
 
-        // Create game grid
-        cellSize = Math.min(
+        // Calculate what cell size would fit the screen
+        float screenFitCellSize = Math.min(
             gameplayStage.getWidth() / columns,
             gameplayStage.getHeight() / rows
-        ) * 0.9f; // 90% to leave some margin
+        ) * 0.85f;
 
+        // Use the larger of minimum size or screen-fit size
+        cellSize = Math.max(MIN_CELL_SIZE, screenFitCellSize);
+
+        // Calculate world dimensions (grid + padding)
+        // More padding at bottom for HUD, equal padding on other sides
+        worldWidth = columns * cellSize * (1 + worldPaddingSides * 2);
+        worldHeight = rows * cellSize * (1 + worldPaddingSides + worldPaddingBottom);
+
+        // Calculate initial zoom to fit the whole picture on screen
+        if (cellSize > screenFitCellSize) {
+            float gridWidth = columns * cellSize;
+            float gridHeight = rows * cellSize;
+
+            float zoomX = gridWidth / (gameplayStage.getWidth() * 0.85f);
+            float zoomY = gridHeight / (gameplayStage.getHeight() * 0.85f);
+
+            currentZoom = Math.max(zoomX, zoomY);
+            currentZoom = MathUtils.clamp(currentZoom, ZOOM_MIN, ZOOM_MAX);
+
+            Gdx.app.log(TAG, "Initial zoom adjusted to: " + currentZoom);
+        } else {
+            currentZoom = 1.0f;
+        }
+
+        // Apply initial zoom and center camera
+        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+        camera.zoom = currentZoom;
+        camera.position.set(gameplayStage.getWidth() / 2, gameplayStage.getHeight() / 2, 0);
+        camera.update();
+
+        // Create game grid
         gridTable = createGameGrid(cellSize);
         gameplayStage.addActor(gridTable);
 
@@ -178,7 +209,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private ImageButton createBorderToggleButton() {
-        // Try to find a grid icon in the atlas, or create a simple texture
         TextureRegion gridIconRegion = gameplayAtlas.findRegion(RegionNames.ICON_ARROW_BACK);
         if (gridIconRegion == null) {
             gridIconRegion = new TextureRegion(new Texture("images/icon-back-arrow.jpg"));
@@ -187,7 +217,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         TextureRegionDrawable gridIconDrawable = new TextureRegionDrawable(gridIconRegion);
         ImageButton borderToggleButton = new ImageButton(gridIconDrawable);
 
-        // Position it next to the back button
         borderToggleButton.setPosition(120, hudViewport.getScreenHeight() - borderToggleButton.getHeight() - 20);
 
         borderToggleButton.addListener(new ClickListener() {
@@ -206,7 +235,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private void handleBackButton() {
-        // Check if all cells are filled
         boolean allCellsFilled = true;
         for (Cell cell : gameCells) {
             if (cell.isEmpty()) {
@@ -218,11 +246,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         if (allCellsFilled) {
             Gdx.app.log(TAG, "Pixel art completed!");
             pixelArtItem.setCompleted(true);
-            // TODO: Check if its regular or custom image
             GameManager.INSTANCE.incrementImagesCompleted();
         }
 
-        // Return to gallery
         game.setScreen(new GalleryScreen(game));
     }
 
@@ -231,13 +257,11 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         grid.defaults().size(cellSize);
         grid.setFillParent(true);
 
-        // Choose font based on grid size
         BitmapFont chosenFont = font16;
 
         int[][] pixelData = pixelArtItem.getPixelArtData().pixelData;
         Color[] paletteColors = pixelArtItem.getPaletteColors();
 
-        // Create grid from bottom to top (for proper rendering)
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
                 final Cell cell = new Cell(this, chosenFont, false);
@@ -246,7 +270,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
                 int colorId = pixelData[row][column];
                 cell.setColorId(colorId);
 
-                // Set the target color for grayscale background
                 if (colorId > 0 && colorId < paletteColors.length) {
                     Color targetColor = paletteColors[colorId];
                     if (targetColor != null) {
@@ -272,11 +295,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     private void handleCellClick(Cell cell) {
         if (cell.isEmpty() && cell.getColorId() == selectedColorId) {
-            // Fill the cell
             cell.fill(selectedColor, selectedColorId);
             Gdx.app.log(TAG, "Cell filled with color " + selectedColorId);
         } else if (!cell.isEmpty() && cell.getColorId() == selectedColorId) {
-            // Clear the cell
             cell.clear();
             Gdx.app.log(TAG, "Cell cleared");
         }
@@ -290,15 +311,13 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         Color[] paletteColors = pixelArtItem.getPaletteColors();
 
-        // Calculate grid dimensions for palette
-        int numColors = paletteColors.length - 1; // Exclude index 0 (null)
+        int numColors = paletteColors.length - 1;
         int columns = 5;
         int rows = (int) Math.ceil((double) numColors / columns);
 
-        // Cell size to fit exactly across the width
         float cellSize = hudViewport.getScreenWidth() / columns;
 
-        int colorIndex = 1; // Start from 1 (palette indices are 1-based)
+        int colorIndex = 1;
 
         for (int row = 0; row < rows; row++) {
             for (int col = 0; col < columns; col++) {
@@ -321,7 +340,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
                         }
                     });
 
-                    // No padding - cells fit exactly
                     hudGrid.add(colorCell).size(cellSize, cellSize);
                     hudCells.add(colorCell);
                 }
@@ -331,7 +349,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             hudGrid.row();
         }
 
-        // Select first color by default
         if (!hudCells.isEmpty()) {
             Cell firstCell = hudCells.get(0);
             handleColorSelection(firstCell, paletteColors[1], 1);
@@ -341,12 +358,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private void handleColorSelection(Cell colorCell, Color color, int colorId) {
-        // Deselect all HUD cells
         for (Cell cell : hudCells) {
             cell.setSelected(false);
         }
 
-        // Select the clicked cell
         selectedColor = color;
         selectedColorId = colorId;
         colorCell.setSelected(true);
@@ -354,20 +369,15 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         Gdx.app.log(TAG, "Selected color: " + colorId);
     }
 
-    // Updated drawCellBorders with dynamic border width based on zoom
     private void drawCellBorders() {
         if (!showBorders) {
             return;
         }
 
-        // Calculate dynamic border width based on zoom
-        // At ZOOM_MAX (1.5f), no borders (0)
-        // At ZOOM_MIN (0.3f), full BORDER_WIDTH
         float zoomRange = ZOOM_MAX - ZOOM_MIN;
         float zoomProgress = (ZOOM_MAX - currentZoom) / zoomRange;
         float dynamicBorderWidth = BORDER_WIDTH * MathUtils.clamp(zoomProgress, 0f, 1f);
 
-        // Don't draw if border would be invisible
         if (dynamicBorderWidth < 0.05f) {
             return;
         }
@@ -383,14 +393,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
                 float width = cell.getWidth();
                 float height = cell.getHeight();
 
-                // Draw borders with dynamic width
-                // Top border
                 shapeRenderer.rect(x, y + height - dynamicBorderWidth, width, dynamicBorderWidth);
-                // Bottom border
                 shapeRenderer.rect(x, y, width, dynamicBorderWidth);
-                // Left border
                 shapeRenderer.rect(x, y, dynamicBorderWidth, height);
-                // Right border
                 shapeRenderer.rect(x + width - dynamicBorderWidth, y, dynamicBorderWidth, height);
             }
         }
@@ -408,15 +413,12 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     public void render(float delta) {
         ScreenUtils.clear(COLOR_BACKGROUND);
 
-        // Update and draw gameplay stage
         gameplayStage.act(delta);
         gameplayStage.getViewport().apply();
         gameplayStage.draw();
 
-        // Draw borders for empty cells (if enabled)
         drawCellBorders();
 
-        // Update and draw HUD stage
         hudStage.act(delta);
         hudStage.getViewport().apply();
         hudStage.draw();
@@ -444,14 +446,26 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     @Override
     public boolean pinch(Vector2 initialPointer1, Vector2 initialPointer2, Vector2 pointer1, Vector2 pointer2) {
+        // Calculate distance between fingers
         float initialDistance = initialPointer1.dst(initialPointer2);
         float currentDistance = pointer1.dst(pointer2);
 
-        float zoomFactor = 1 + (currentDistance - initialDistance) / initialDistance * ZOOM_SPEED;
-        currentZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, currentZoom / zoomFactor));
+        // Calculate zoom factor with damping for better control
+        float ratio = currentDistance / initialDistance;
 
-        ((OrthographicCamera) gameplayViewport.getCamera()).zoom = currentZoom;
-        gameplayViewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), false);
+        // Apply damping: only zoom by a fraction of the finger movement
+        // This makes zoom feel more controlled and less jumpy
+        float zoomChange = (ratio - 1.0f) * ZOOM_DAMPING;
+        float newZoom = currentZoom * (1.0f - zoomChange);
+
+        // Clamp and apply zoom immediately
+        currentZoom = MathUtils.clamp(newZoom, ZOOM_MIN, ZOOM_MAX);
+
+        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+        camera.zoom = currentZoom;
+
+        clampCamera(camera);
+        camera.update();
 
         return true;
     }
@@ -460,45 +474,55 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     public boolean pan(float x, float y, float deltaX, float deltaY) {
         OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
 
-        camera.translate(-deltaX * PAN_SPEED / camera.zoom, deltaY * PAN_SPEED / camera.zoom);
+        // Direct 1:1 translation with zoom factor (Google Maps style)
+        camera.translate(-deltaX * currentZoom, deltaY * currentZoom);
 
-        // Get the actual grid bounds from the gridTable
-        float gridWidth = gridTable.getWidth();
-        float gridHeight = gridTable.getHeight();
-        float gridX = gridTable.getX();
-        float gridY = gridTable.getY();
-
-        // Calculate camera's visible area
-        float cameraHalfWidth = camera.viewportWidth * camera.zoom / 2;
-        float cameraHalfHeight = camera.viewportHeight * camera.zoom / 2;
-
-        // Calculate grid center
-        float gridCenterX = gridX + gridWidth / 2;
-        float gridCenterY = gridY + gridHeight / 2;
-
-        // Only clamp if zoomed in enough that panning makes sense
-        if (cameraHalfWidth * 2 < gridWidth) {
-            // Clamp relative to grid position
-            float minX = gridX + cameraHalfWidth;
-            float maxX = gridX + gridWidth - cameraHalfWidth;
-            camera.position.x = MathUtils.clamp(camera.position.x, minX, maxX);
-        } else {
-            // Center on grid when zoomed out
-            camera.position.x = gridCenterX;
-        }
-
-        if (cameraHalfHeight * 2 < gridHeight) {
-            // Clamp relative to grid position
-            float minY = gridY + cameraHalfHeight;
-            float maxY = gridY + gridHeight - cameraHalfHeight;
-            camera.position.y = MathUtils.clamp(camera.position.y, minY, maxY);
-        } else {
-            // Center on grid when zoomed out
-            camera.position.y = gridCenterY;
-        }
-
+        clampCamera(camera);
         camera.update();
+
         return true;
+    }
+
+    private void clampCamera(OrthographicCamera camera) {
+        float effectiveViewportWidth = camera.viewportWidth * camera.zoom;
+        float effectiveViewportHeight = camera.viewportHeight * camera.zoom;
+
+        float camHalfWidth = effectiveViewportWidth / 2f;
+        float camHalfHeight = effectiveViewportHeight / 2f;
+
+        float stageCenterX = camera.viewportWidth / 2f;
+        float stageCenterY = camera.viewportHeight / 2f;
+
+        // Asymmetric padding: more at bottom for HUD
+        float paddingLeft = (columns * cellSize * worldPaddingSides);
+        float paddingRight = (columns * cellSize * worldPaddingSides);
+        float paddingTop = (rows * cellSize * worldPaddingSides);
+        float paddingBottom = (rows * cellSize * worldPaddingBottom);
+
+        float worldLeft = stageCenterX - (columns * cellSize) / 2f - paddingLeft;
+        float worldRight = stageCenterX + (columns * cellSize) / 2f + paddingRight;
+        float worldBottom = stageCenterY - (rows * cellSize) / 2f - paddingBottom;
+        float worldTop = stageCenterY + (rows * cellSize) / 2f + paddingTop;
+
+        if (worldWidth > effectiveViewportWidth) {
+            camera.position.x = MathUtils.clamp(
+                camera.position.x,
+                worldLeft + camHalfWidth,
+                worldRight - camHalfWidth
+            );
+        } else {
+            camera.position.x = stageCenterX;
+        }
+
+        if (worldHeight > effectiveViewportHeight) {
+            camera.position.y = MathUtils.clamp(
+                camera.position.y,
+                worldBottom + camHalfHeight,
+                worldTop - camHalfHeight
+            );
+        } else {
+            camera.position.y = stageCenterY;
+        }
     }
 
     // Unused GestureListener methods
