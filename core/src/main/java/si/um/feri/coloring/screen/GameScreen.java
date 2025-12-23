@@ -109,8 +109,8 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private float touchDownY = 0;
 
     // Lerp speeds (adjust these for responsiveness vs smoothness)
-    private static final float CAMERA_LERP_SPEED = 0.15f;  // Higher = faster, more responsive
-    private static final float ZOOM_LERP_SPEED = 0.12f;     // Slightly slower for zoom feels better
+    private static final float CAMERA_LERP_SPEED = 0.25f;  // Higher = faster, more responsive
+    private static final float ZOOM_LERP_SPEED = 0.18f;     // Slightly slower for zoom feels better
 
     private boolean isStroking = false;
     private static final float STROKE_THRESHOLD = 5f; // pixels moved to start stroke painting
@@ -410,6 +410,16 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         root.setFillParent(true);
         root.bottom();
 
+        // Create black separator bar for depth (top of HUD)
+        Table topSeparatorBar = new Table();
+        topSeparatorBar.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
+        topSeparatorBar.setColor(0.1f, 0.1f, 0.1f, 1f); // Dark gray/black color
+
+        // Create separator bar between scroll pane and page indicator
+        Table bottomSeparatorBar = new Table();
+        bottomSeparatorBar.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
+        bottomSeparatorBar.setColor(0.1f, 0.1f, 0.1f, 1f); // Dark gray/black color
+
         // This table will scroll horizontally
         Table pagesTable = new Table();
         pagesTable.defaults().space(0);
@@ -477,9 +487,21 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         pageIndicatorContainer.setColor(1f, 1f, 1f, 1f);
         updatePageIndicator();
 
-        // Add both scroll pane and indicator to root
+        // Add all elements with separator bars
+        root.add(topSeparatorBar)
+            .height(4) // Height of the top separator bar
+            .expandX()
+            .fillX()
+            .row();
+
         root.add(hudScrollPane)
             .height(cellSize * rows)
+            .expandX()
+            .fillX()
+            .row();
+
+        root.add(bottomSeparatorBar)
+            .height(4) // Height of the middle separator bar (thinner)
             .expandX()
             .fillX()
             .row();
@@ -487,8 +509,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         root.add(pageIndicatorContainer)
             .height(40)
             .expandX()
-            .fillX()
-            .padTop(5);
+            .fillX();
 
         // Select first color by default
         if (!hudCells.isEmpty()) {
@@ -497,7 +518,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         return root;
     }
-
     // Add this new method to create/update the page indicator dots:
     private void updatePageIndicator() {
         if (pageIndicatorContainer == null) {
@@ -511,34 +531,23 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         float dotSpacing = 20f;
 
         for (int i = 0; i < totalPages; i++) {
-            final int pageIndex = i;
-
-            // Create dot using whitePixelTexture
             Table dot = new Table();
             dot.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
 
             // Active page: larger and darker, Inactive: smaller and lighter
             if (i == currentPage) {
-                dot.setColor(0.3f, 0.3f, 0.3f, 1f); // Dark gray
+                dot.setColor(0.3f, 0.3f, 0.3f, 1f);
                 pageIndicatorContainer.add(dot)
                     .size(dotSize * 1.2f, dotSize * 1.2f)
                     .padLeft(i == 0 ? 0 : dotSpacing / 2)
                     .padRight(dotSpacing / 2);
             } else {
-                dot.setColor(0.7f, 0.7f, 0.7f, 1f); // Light gray
+                dot.setColor(0.7f, 0.7f, 0.7f, 1f);
                 pageIndicatorContainer.add(dot)
                     .size(dotSize, dotSize)
                     .padLeft(i == 0 ? 0 : dotSpacing / 2)
                     .padRight(dotSpacing / 2);
             }
-
-            // Make dots clickable to jump to that page
-            dot.addListener(new ClickListener() {
-                @Override
-                public void clicked(InputEvent event, float x, float y) {
-                    jumpToPage(pageIndex);
-                }
-            });
         }
     }
 
@@ -636,12 +645,14 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             return;
         }
 
-        // Thinner borders when less zoomed in, thicker when more zoomed in
+        // Calculate dynamic border width with minimum threshold
         float zoomProgress = (BORDER_VISIBLE_ZOOM - currentZoom) / BORDER_VISIBLE_ZOOM;
-        float dynamicBorderWidth = BORDER_WIDTH * MathUtils.clamp(zoomProgress, 0.2f, 1f);
+        float dynamicBorderWidth = BORDER_WIDTH * MathUtils.clamp(zoomProgress, 0.3f, 1f);
 
-        if (dynamicBorderWidth < 0.1f) {
-            return;
+        // Set a minimum visible border width to prevent flickering
+        float MIN_BORDER_WIDTH = 0.8f;
+        if (dynamicBorderWidth < MIN_BORDER_WIDTH) {
+            dynamicBorderWidth = MIN_BORDER_WIDTH;
         }
 
         // Use SpriteBatch instead of ShapeRenderer for much better performance
@@ -668,7 +679,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
                     continue;
                 }
 
-                // Draw 4 border lines using batch (MUCH faster than ShapeRenderer)
                 // Top border
                 game.getBatch().draw(borderTexture, x, y + height - dynamicBorderWidth,
                     width, dynamicBorderWidth);

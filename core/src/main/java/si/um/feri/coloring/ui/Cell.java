@@ -127,21 +127,38 @@ public class Cell extends Actor {
 
         float scale = isHudCell && isSelected ? 1.8f : 1.0f;
         font.getData().setScale(scale);
-        font.setColor(Color.BLACK);
 
-        // FIXED: Draw text at cell position + cached offset
+        // FIXED: Use contrasting color only for HUD cells, black for game cells
+        Color textColor = isHudCell ? getContrastingTextColor() : Color.BLACK;
+        font.setColor(textColor);
+
+        // Draw text at cell position + cached offset
         font.draw(batch, cachedTextLayout, getX() + cachedTextX, getY() + cachedTextY);
 
         if (isHudCell && isSelected) {
-            batch.setColor(Color.BLACK);
+            batch.setColor(textColor); // Use same contrasting color for underline
             Texture whitePixel = gameScreen.getWhitePixelTexture();
-            // FIXED: Also use relative positioning for the underline
+            // Also use relative positioning for the underline
             batch.draw(whitePixel, getX() + cachedTextX, getY() + cachedTextY - cachedTextLayout.height - 30,
                 cachedTextLayout.width, 10);
             batch.setColor(Color.WHITE);
         }
 
         font.getData().setScale(1.0f);
+    }
+
+    // Add this new helper method to Cell.java:
+    private Color getContrastingTextColor() {
+        // Get the background color to check
+        Color bgColor = getColor();
+
+        // Calculate relative luminance (perceived brightness)
+        // Using the standard formula for relative luminance
+        float luminance = 0.299f * bgColor.r + 0.587f * bgColor.g + 0.114f * bgColor.b;
+
+        // If background is dark (luminance < 0.5), use white text
+        // If background is light (luminance >= 0.5), use black text
+        return luminance < 0.5f ? Color.WHITE : Color.BLACK;
     }
 
     private void updateTextLayout() {
