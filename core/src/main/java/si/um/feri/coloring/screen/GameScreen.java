@@ -17,7 +17,6 @@ import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.ImageButton;
-import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
@@ -33,15 +32,17 @@ import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.assets.RegionNames;
 import si.um.feri.coloring.common.GameManager;
 import si.um.feri.coloring.common.ProgressManager;
+import si.um.feri.coloring.controller.GameScreenGestureController;
 import si.um.feri.coloring.model.PixelArtItem;
-import si.um.feri.coloring.ui.Cell;
+import si.um.feri.coloring.ui.gameplay.Cell;
+import si.um.feri.coloring.controller.GameScreenHudController;
 
 public class GameScreen extends ScreenAdapter {
 
     private static final String TAG = GameScreen.class.getSimpleName();
 
     // Zoom and visual constants
-    private static final float MIN_CELL_SIZE = 45f;
+    private static final float MIN_CELL_SIZE = 60f;
     private static final float BORDER_WIDTH = 1f;
     private static final Color BORDER_COLOR = Color.BLACK;
     private static final float BORDER_VISIBLE_ZOOM = 0.7f;
@@ -66,35 +67,27 @@ public class GameScreen extends ScreenAdapter {
     private Color selectedColor = Color.WHITE;
     private int selectedColorId = 0;
 
-    private float worldPaddingSides = 0.2f;
-    private float worldPaddingBottom = 0.4f;
+    private final float worldPaddingSides = 0.2f;
+    private final float worldPaddingBottom = 0.4f;
 
     private int rows;
     private int columns;
     private float cellSize;
 
     private Table gridTable;
-    private ScrollPane hudScrollPane;
     private List<Cell> gameCells;
-    private List<Cell> hudCells;
 
     private Texture borderTexture;
     private boolean showBorders = true;
 
-    private float pageWidth;
-    private boolean isSnapping = false;
-    private Table pageIndicatorContainer;
-    private int totalPages;
-    private int currentPage = 0;
-
     private GameScreenGestureController gestureController;
+    private GameScreenHudController gameScreenHudController;
 
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
         this.assetManager = game.getAssetManager();
         this.pixelArtItem = pixelArtItem;
         this.gameCells = new ArrayList<>();
-        this.hudCells = new ArrayList<>();
 
         if (!pixelArtItem.isLoaded()) {
             throw new IllegalArgumentException("PixelArtItem must be loaded before creating GameScreen");
@@ -105,15 +98,12 @@ public class GameScreen extends ScreenAdapter {
     public void show() {
         Gdx.app.log(TAG, "Showing GameScreen for: " + pixelArtItem.getDisplayName());
 
-        // Create viewports
         gameplayViewport = new ScreenViewport();
         hudViewport = new ScreenViewport();
 
-        // Create stages
         gameplayStage = new Stage(gameplayViewport, game.getBatch());
         hudStage = new Stage(hudViewport, game.getBatch());
 
-        // Load assets
         font16 = assetManager.get(AssetDescriptors.FONT16);
         font32 = assetManager.get(AssetDescriptors.FONT32);
         font48 = assetManager.get(AssetDescriptors.FONT48);
@@ -137,19 +127,7 @@ public class GameScreen extends ScreenAdapter {
         cellSize = Math.max(MIN_CELL_SIZE, screenFitCellSize);
 
         // Calculate initial zoom
-        float initialZoom = 1.0f;
-        if (cellSize > screenFitCellSize) {
-            float gridWidth = columns * cellSize;
-            float gridHeight = rows * cellSize;
-
-            float zoomX = gridWidth / (gameplayStage.getWidth() * 0.85f);
-            float zoomY = gridHeight / (gameplayStage.getHeight() * 0.85f);
-
-            initialZoom = Math.max(zoomX, zoomY);
-            initialZoom = MathUtils.clamp(initialZoom, 0.3f, 5f);
-
-            Gdx.app.log(TAG, "Initial zoom adjusted to: " + initialZoom);
-        }
+        float initialZoom = calculateInitialZoom(screenFitCellSize);
 
         OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
         camera.zoom = initialZoom;
@@ -179,8 +157,7 @@ public class GameScreen extends ScreenAdapter {
         gameplayStage.addActor(gridTable);
 
         // Create HUD (color palette)
-        Actor hudGrid = createHudGrid();
-        hudStage.addActor(hudGrid);
+        createHud();
 
         // Create back button
         ImageButton backButton = createBackButton();
@@ -188,6 +165,25 @@ public class GameScreen extends ScreenAdapter {
 
         // Set up input processing
         setupInput();
+    }
+
+    private float calculateInitialZoom(float screenFitCellSize) {
+        float initialZoom = 1.0f;
+
+        if (cellSize > screenFitCellSize) {
+            float gridWidth = columns * cellSize;
+            float gridHeight = rows * cellSize;
+
+            float zoomX = gridWidth / (gameplayStage.getWidth() * 0.85f);
+            float zoomY = gridHeight / (gameplayStage.getHeight() * 0.85f);
+
+            initialZoom = Math.max(zoomX, zoomY);
+            initialZoom = MathUtils.clamp(initialZoom, 0.3f, 5f);
+
+            Gdx.app.log(TAG, "Initial zoom adjusted to: " + initialZoom);
+        }
+
+        return initialZoom;
     }
 
     private void createBorderTexture() {
@@ -315,89 +311,35 @@ public class GameScreen extends ScreenAdapter {
         return grid;
     }
 
-    private Actor createHudGrid() {
-        // Root container at bottom
-        Table root = new Table();
-        root.setFillParent(true);
-        root.bottom();
+    private void createHud() {
+        // Create the color palette HUD
+        gameScreenHudController = new GameScreenHudController(
+            this,
+            hudViewport,
+            whitePixelTexture,
+            font48,
+            pixelArtItem
+        );
 
-        // Create black separator bar for depth (top of HUD)
-        Table topSeparatorBar = new Table();
-        topSeparatorBar.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
-        topSeparatorBar.setColor(0.1f, 0.1f, 0.1f, 1f);
-
-        // Create separator bar between scroll pane and page indicator
-        Table bottomSeparatorBar = new Table();
-        bottomSeparatorBar.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
-        bottomSeparatorBar.setColor(0.1f, 0.1f, 0.1f, 1f);
-
-        // This table will scroll horizontally
-        Table pagesTable = new Table();
-        pagesTable.defaults().space(0);
-
-        Color[] paletteColors = pixelArtItem.getPaletteColors();
-        int numColors = paletteColors.length - 1;
-        int colorsPerPage = 10;
-        int columns = 5;
-        int rows = 2;
-
-        float cellSize = hudViewport.getScreenWidth() / columns;
-        pageWidth = cellSize * columns;
-
-        int colorIndex = 1;
-        int pageCount = 0;
-
-        while (colorIndex <= numColors) {
-            // One "page" = 2x5
-            Table page = new Table();
-            page.defaults().space(0);
-
-            for (int r = 0; r < rows; r++) {
-                for (int c = 0; c < columns; c++) {
-                    if (colorIndex > numColors) break;
-
-                    final Color cellColor = paletteColors[colorIndex];
-                    final int colorId = colorIndex;
-
-                    if (cellColor != null) {
-                        final Cell colorCell = new Cell(this, font48, true);
-                        colorCell.setSize(cellSize, cellSize);
-                        colorCell.fill(cellColor, colorId);
-
-                        colorCell.addListener(new ClickListener() {
-                            @Override
-                            public void clicked(InputEvent event, float x, float y) {
-                                handleColorSelection(colorCell, cellColor, colorId);
-                            }
-                        });
-
-                        page.add(colorCell).size(cellSize, cellSize);
-                        hudCells.add(colorCell);
-                    }
-
-                    colorIndex++;
-                }
-                page.row();
+        // Set up color selection callback
+        gameScreenHudController.setColorSelectionListener(new GameScreenHudController.ColorSelectionListener() {
+            @Override
+            public void onColorSelected(Color color, int colorId) {
+                selectedColor = color;
+                selectedColorId = colorId;
             }
+        });
 
-            pagesTable.add(page);
-            pageCount++;
-        }
-
-        totalPages = pageCount;
-
-        hudScrollPane = new ScrollPane(pagesTable);
-        hudScrollPane.setScrollingDisabled(false, true);
-        hudScrollPane.setFadeScrollBars(false);
-        hudScrollPane.setOverscroll(false, false);
-        hudScrollPane.setScrollbarsVisible(false);
+        // Create and add HUD to stage
+        Actor hudActor = gameScreenHudController.createHud();
+        hudStage.addActor(hudActor);
 
         // Update gesture controller with scroll pane reference
         gestureController = new GameScreenGestureController(
             this,
             gameplayViewport,
             hudViewport,
-            hudScrollPane,
+            gameScreenHudController.getScrollPane(),
             gameCells,
             pixelArtItem,
             this.rows,
@@ -406,141 +348,6 @@ public class GameScreen extends ScreenAdapter {
             worldPaddingSides,
             worldPaddingBottom
         );
-
-        // Create page indicator
-        pageIndicatorContainer = new Table();
-        pageIndicatorContainer.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
-        pageIndicatorContainer.setColor(1f, 1f, 1f, 1f);
-        updatePageIndicator();
-
-        // Add all elements with separator bars
-        root.add(topSeparatorBar)
-            .height(4)
-            .expandX()
-            .fillX()
-            .row();
-
-        root.add(hudScrollPane)
-            .height(cellSize * rows)
-            .expandX()
-            .fillX()
-            .row();
-
-        root.add(bottomSeparatorBar)
-            .height(4)
-            .expandX()
-            .fillX()
-            .row();
-
-        root.add(pageIndicatorContainer)
-            .height(40)
-            .expandX()
-            .fillX();
-
-        // Select first color by default
-        if (!hudCells.isEmpty()) {
-            handleColorSelection(hudCells.get(0), paletteColors[1], 1);
-        }
-
-        return root;
-    }
-
-    private void updatePageIndicator() {
-        if (pageIndicatorContainer == null) {
-            return;
-        }
-
-        pageIndicatorContainer.clear();
-        pageIndicatorContainer.center();
-
-        float dotSize = 12f;
-        float dotSpacing = 20f;
-
-        for (int i = 0; i < totalPages; i++) {
-            Table dot = new Table();
-            dot.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
-
-            if (i == currentPage) {
-                dot.setColor(0.3f, 0.3f, 0.3f, 1f);
-                pageIndicatorContainer.add(dot)
-                    .size(dotSize * 1.2f, dotSize * 1.2f)
-                    .padLeft(i == 0 ? 0 : dotSpacing / 2)
-                    .padRight(dotSpacing / 2);
-            } else {
-                dot.setColor(0.7f, 0.7f, 0.7f, 1f);
-                pageIndicatorContainer.add(dot)
-                    .size(dotSize, dotSize)
-                    .padLeft(i == 0 ? 0 : dotSpacing / 2)
-                    .padRight(dotSpacing / 2);
-            }
-        }
-    }
-
-    private void updateHudScrollSnapping(float delta) {
-        if (hudScrollPane == null || isSnapping) {
-            return;
-        }
-
-        float currentScrollX = hudScrollPane.getScrollX();
-        int newPage = Math.round(currentScrollX / pageWidth);
-        if (newPage != currentPage && newPage >= 0 && newPage < totalPages) {
-            currentPage = newPage;
-            updatePageIndicator();
-        }
-
-        if (!hudScrollPane.isPanning() && !hudScrollPane.isFlinging()) {
-            int nearestPage = Math.round(currentScrollX / pageWidth);
-            float targetScrollX = nearestPage * pageWidth;
-
-            float distance = Math.abs(currentScrollX - targetScrollX);
-            if (distance > 1f) {
-                isSnapping = true;
-                snapToPosition(targetScrollX);
-                if (nearestPage != currentPage) {
-                    currentPage = nearestPage;
-                    updatePageIndicator();
-                }
-            }
-        }
-    }
-
-    private void snapToPosition(final float targetX) {
-        final float startX = hudScrollPane.getScrollX();
-        final float distance = targetX - startX;
-
-        final float snapDuration = 0.2f;
-        final float[] elapsed = {0f};
-
-        com.badlogic.gdx.utils.Timer.schedule(new com.badlogic.gdx.utils.Timer.Task() {
-            @Override
-            public void run() {
-                elapsed[0] += 0.016f;
-                float progress = Math.min(elapsed[0] / snapDuration, 1f);
-
-                float easedProgress = 1f - (float) Math.pow(1f - progress, 3);
-                float newScrollX = startX + (distance * easedProgress);
-
-                hudScrollPane.setScrollX(newScrollX);
-
-                if (progress >= 1f) {
-                    hudScrollPane.setScrollX(targetX);
-                    isSnapping = false;
-                    this.cancel();
-                }
-            }
-        }, 0f, 0.016f);
-    }
-
-    private void handleColorSelection(Cell colorCell, Color color, int colorId) {
-        for (Cell cell : hudCells) {
-            cell.setSelected(false);
-        }
-
-        selectedColor = color;
-        selectedColorId = colorId;
-        colorCell.setSelected(true);
-
-        Gdx.app.log(TAG, "Selected color: " + colorId);
     }
 
     private void drawCellBorders() {
@@ -610,7 +417,11 @@ public class GameScreen extends ScreenAdapter {
 
         drawCellBorders();
 
-        updateHudScrollSnapping(delta);
+        // Update HUD
+        if (gameScreenHudController != null) {
+            gameScreenHudController.update(delta);
+        }
+
         hudStage.act(delta);
         hudStage.getViewport().apply();
         hudStage.draw();

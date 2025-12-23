@@ -1,4 +1,4 @@
-package si.um.feri.coloring.screen;
+package si.um.feri.coloring.controller;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.OrthographicCamera;
@@ -11,7 +11,8 @@ import com.badlogic.gdx.utils.viewport.Viewport;
 
 import si.um.feri.coloring.common.GameManager;
 import si.um.feri.coloring.model.PixelArtItem;
-import si.um.feri.coloring.ui.Cell;
+import si.um.feri.coloring.screen.GameScreen;
+import si.um.feri.coloring.ui.gameplay.Cell;
 
 import java.util.List;
 
@@ -28,7 +29,6 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
     private static final float PAN_THRESHOLD = 10f;
 
     // Stroke constants
-    private static final float STROKE_THRESHOLD = 5f;
     private static final float STROKE_ACTIVATION_TIME = 0.2f;
 
     // Lerp speeds
@@ -49,8 +49,8 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
     private final float worldPaddingBottom;
 
     // Camera state
-    private float currentZoom = 1.0f;
-    private float targetZoom = 1.0f;
+    private float currentZoom;
+    private float targetZoom;
     private float targetCameraX;
     private float targetCameraY;
     private float initialPinchZoom = 1.0f;
@@ -168,7 +168,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
 
         float totalMovement = Math.abs(x - touchDownX) + Math.abs(y - touchDownY);
 
-        // Multi-touch gestures (2+ fingers) are always panning
+        // Multitouch gestures (2+ fingers) are always panning
         if (strokeStartPointerCount >= 2) {
             if (totalMovement > PAN_THRESHOLD) {
                 isPanning = true;
@@ -222,7 +222,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         // Calculate scale factor from initial distance to current
         float scaleFactor = initialDistance / currentDistance;
 
-        // Add a small deadzone around 1.0 to prevent micro-jitters
+        // Add a small dead zone around 1.0 to prevent micro-jitters
         if (Math.abs(scaleFactor - 1.0f) < 0.01f) {
             return true;
         }

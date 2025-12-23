@@ -1,4 +1,4 @@
-package si.um.feri.coloring.ui;
+package si.um.feri.coloring.ui.gameplay;
 
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
@@ -147,7 +147,6 @@ public class Cell extends Actor {
         font.getData().setScale(1.0f);
     }
 
-    // Add this new helper method to Cell.java:
     private Color getContrastingTextColor() {
         // Get the background color to check
         Color bgColor = getColor();
