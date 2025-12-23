@@ -109,8 +109,8 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private float touchDownY = 0;
 
     // Lerp speeds (adjust these for responsiveness vs smoothness)
-    private static final float CAMERA_LERP_SPEED = 0.25f;  // Higher = faster, more responsive
-    private static final float ZOOM_LERP_SPEED = 0.18f;     // Slightly slower for zoom feels better
+    private static final float CAMERA_LERP_SPEED = 0.35f;  // Higher = faster, more responsive
+    private static final float ZOOM_LERP_SPEED = 0.30f;     // Slightly slower for zoom feels better
 
     private boolean isStroking = false;
     private static final float STROKE_THRESHOLD = 5f; // pixels moved to start stroke painting
@@ -133,6 +133,8 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         int colorId;
         boolean isEmpty;
     }
+    private float initialPinchZoom = 1.0f;  // Track zoom when pinch starts
+    private static final float MIN_PINCH_DISTANCE = 20f; // Minimum distance to register pinch
 
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
@@ -819,31 +821,30 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             return false;
         }
 
-        // Calculate zoom factor
+        // Calculate distances
         float initialDistance = initialPointer1.dst(initialPointer2);
         float currentDistance = pointer1.dst(pointer2);
-        float zoomFactor = initialDistance / currentDistance;
 
-        // Much more gradual zooming - especially for zoom out
-        float zoomSensitivity;
-        if (zoomFactor > 1.0f) {
-            // Zooming out - make it even MORE gradual
-            zoomSensitivity = 0.08f; // Lower = more gradual
-        } else {
-            // Zooming in - slightly more responsive
-            zoomSensitivity = 0.12f;
+        // Ignore very small pinch distances to prevent erratic behavior
+        if (initialDistance < MIN_PINCH_DISTANCE || currentDistance < MIN_PINCH_DISTANCE) {
+            return false;
         }
 
-        float dampedZoomFactor = 1.0f + (zoomFactor - 1.0f) * zoomSensitivity;
+        // Calculate scale factor from initial distance to current
+        float scaleFactor = initialDistance / currentDistance;
 
-        // Update TARGET zoom instead of current zoom
-        targetZoom = MathUtils.clamp(
-            targetZoom * dampedZoomFactor,
-            ZOOM_MIN,
-            ZOOM_MAX
-        );
+        // Add a small deadzone around 1.0 to prevent micro-jitters
+        if (Math.abs(scaleFactor - 1.0f) < 0.01f) {
+            return true;
+        }
 
-        // Calculate pinch center and adjust camera position to zoom towards it
+        // Apply scale to the INITIAL zoom (not current), to prevent compounding
+        float newZoom = initialPinchZoom * scaleFactor;
+
+        // Clamp to limits
+        targetZoom = MathUtils.clamp(newZoom, ZOOM_MIN, ZOOM_MAX);
+
+        // Calculate pinch center in screen space
         Vector2 pinchCenter = new Vector2(
             (pointer1.x + pointer2.x) / 2f,
             (pointer1.y + pointer2.y) / 2f
@@ -851,21 +852,24 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
 
-        // Use Vector3 for unproject (z=0 for 2D)
+        // Convert pinch center to world coordinates
         com.badlogic.gdx.math.Vector3 worldPinchCenter = camera.unproject(
             new com.badlogic.gdx.math.Vector3(pinchCenter.x, pinchCenter.y, 0)
         );
 
-        // Adjust target position to zoom towards pinch center
-        float zoomDiff = targetZoom - currentZoom;
-        targetCameraX += (camera.position.x - worldPinchCenter.x) * zoomDiff * 0.1f;
-        targetCameraY += (camera.position.y - worldPinchCenter.y) * zoomDiff * 0.1f;
+        // Calculate zoom change
+        float zoomChange = targetZoom - currentZoom;
+
+        // MUCH gentler camera adjustment - barely noticeable
+        // Only adjust slightly to keep content from drifting too much
+        float adjustmentFactor = 0.1f; // Very subtle (was 0.5, now 0.15)
+        targetCameraX += (camera.position.x - worldPinchCenter.x) * zoomChange * adjustmentFactor;
+        targetCameraY += (camera.position.y - worldPinchCenter.y) * zoomChange * adjustmentFactor;
 
         clampTargetCamera();
 
         return true;
     }
-
 
     @Override
     public boolean pan(float x, float y, float deltaX, float deltaY) {
@@ -1009,6 +1013,11 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         lastStrokedCell = null;
         strokeStartPointerCount = pointer + 1;
 
+        // NEW: Store initial zoom when starting a pinch (2 fingers)
+        if (pointer >= 1) {
+            initialPinchZoom = currentZoom;
+        }
+
         // Start timer only if touching a cell
         if (!gestureStartedOnHud) {
             Vector2 stageCoords = gameplayStage.screenToStageCoordinates(new Vector2(x, y));
@@ -1020,6 +1029,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         return false;
     }
+
 
     @Override
     public boolean tap(float x, float y, int count, int button) {
