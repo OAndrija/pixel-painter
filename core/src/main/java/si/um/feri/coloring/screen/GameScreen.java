@@ -117,6 +117,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private Cell lastStrokedCell = null;
     private int strokeStartPointerCount = 0;
 
+    private static final float STROKE_ACTIVATION_TIME = 0.2f; // seconds to hold before activating
+    private float touchDownTime = 0;
+    private boolean strokeTimerActive = false;
+
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
         this.assetManager = game.getAssetManager();
@@ -537,6 +541,18 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         // Smooth camera interpolation every frame
         updateCameraSmooth(delta);
 
+        // Check if stroke timer should activate
+        if (strokeTimerActive && !isStroking && !isPanning) {
+            touchDownTime += delta;
+            if (touchDownTime >= STROKE_ACTIVATION_TIME) {
+                isStroking = true;
+                strokeTimerActive = false;
+                Gdx.app.log(TAG, "Stroke painting activated");
+                // Immediately paint the cell we're holding
+                handleStrokeMotion(touchDownX, touchDownY);
+            }
+        }
+
         gameplayStage.act(delta);
         gameplayStage.getViewport().apply();
         gameplayStage.draw();
@@ -649,6 +665,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             if (totalMovement > PAN_THRESHOLD) {
                 isPanning = true;
                 isStroking = false;
+                strokeTimerActive = false;
             }
 
             if (isPanning) {
@@ -659,20 +676,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             return true;
         }
 
-        // Single touch: decide between stroking and panning
-        if (!isPanning && !isStroking) {
-            // Haven't decided yet - check what we touched initially
-            Vector2 stageCoords = gameplayStage.screenToStageCoordinates(new Vector2(touchDownX, touchDownY));
-            Actor hitActor = gameplayStage.hit(stageCoords.x, stageCoords.y, true);
-
-            if (totalMovement > STROKE_THRESHOLD) {
-                // If we started on a cell, enable stroking; otherwise, enable panning
-                if (hitActor instanceof Cell) {
-                    isStroking = true;
-                } else {
-                    isPanning = true;
-                }
-            }
+        // Single touch: if movement exceeds threshold, cancel stroke timer and start panning
+        if (!isPanning && !isStroking && totalMovement > PAN_THRESHOLD) {
+            isPanning = true;
+            strokeTimerActive = false;
         }
 
         // Handle stroking (paint cells while moving)
@@ -776,19 +783,25 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     @Override
     public boolean touchDown(float x, float y, int pointer, int button) {
-        // Convert screen coords to HUD stage coords
         Vector2 hudCoords = hudStage.screenToStageCoordinates(new Vector2(x, y));
-
-        // Check if touch is inside HUD ScrollPane
         gestureStartedOnHud = hudScrollPane.hit(hudCoords.x, hudCoords.y, true) != null;
 
-        // Track touch position to detect panning vs stroking
         isPanning = false;
         isStroking = false;
         touchDownX = x;
         touchDownY = y;
+        touchDownTime = 0;
         lastStrokedCell = null;
-        strokeStartPointerCount = pointer + 1; // Track how many pointers are down
+        strokeStartPointerCount = pointer + 1;
+
+        // Start timer only if touching a cell
+        if (!gestureStartedOnHud) {
+            Vector2 stageCoords = gameplayStage.screenToStageCoordinates(new Vector2(x, y));
+            Actor hitActor = gameplayStage.hit(stageCoords.x, stageCoords.y, true);
+            strokeTimerActive = (hitActor instanceof Cell);
+        } else {
+            strokeTimerActive = false;
+        }
 
         return false;
     }
@@ -812,9 +825,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     public boolean panStop(float x, float y, int pointer, int button) {
         gestureStartedOnHud = false;
         isStroking = false;
+        strokeTimerActive = false;
         lastStrokedCell = null;
 
-        // Small delay before resetting to ensure click listener sees the flag
         com.badlogic.gdx.utils.Timer.schedule(new com.badlogic.gdx.utils.Timer.Task() {
             @Override
             public void run() {
