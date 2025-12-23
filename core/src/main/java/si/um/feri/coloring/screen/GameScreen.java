@@ -221,8 +221,8 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         hudStage.addActor(backButton);
 
         // Create border toggle button
-        ImageButton borderToggleButton = createBorderToggleButton();
-        hudStage.addActor(borderToggleButton);
+//        ImageButton borderToggleButton = createBorderToggleButton();
+//        hudStage.addActor(borderToggleButton);
 
         // Set up input processing
         setupInput();
@@ -657,7 +657,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         camera.update();
     }
 
-    // REPLACE your pinch method:
     @Override
     public boolean pinch(Vector2 initialPointer1, Vector2 initialPointer2,
                          Vector2 pointer1, Vector2 pointer2) {
@@ -670,8 +669,16 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         float currentDistance = pointer1.dst(pointer2);
         float zoomFactor = initialDistance / currentDistance;
 
-        // Dampen zoom factor to require more effort (adjust 0.3f for sensitivity: lower = less sensitive)
-        float zoomSensitivity = 0.2f;
+        // Much more gradual zooming - especially for zoom out
+        float zoomSensitivity;
+        if (zoomFactor > 1.0f) {
+            // Zooming out - make it even MORE gradual
+            zoomSensitivity = 0.08f; // Lower = more gradual
+        } else {
+            // Zooming in - slightly more responsive
+            zoomSensitivity = 0.12f;
+        }
+
         float dampedZoomFactor = 1.0f + (zoomFactor - 1.0f) * zoomSensitivity;
 
         // Update TARGET zoom instead of current zoom
