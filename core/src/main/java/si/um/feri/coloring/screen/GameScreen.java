@@ -121,6 +121,14 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private float touchDownTime = 0;
     private boolean strokeTimerActive = false;
 
+    private List<CellRenderData> visibleCellsCache = new ArrayList<>();
+    private static class CellRenderData {
+        float x, y, width, height;
+        Color color;
+        int colorId;
+        boolean isEmpty;
+    }
+
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
         this.assetManager = game.getAssetManager();
@@ -364,10 +372,13 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private void handleCellClick(Cell cell, int row, int col) {
-        // Ignore clicks that were actually pan or stroke gestures
+        // Ignore clicks if panning or stroking was activated
         if (isPanning || isStroking) {
             return;
         }
+
+        // Cancel stroke timer since this is a quick tap
+        strokeTimerActive = false;
 
         if (cell.isEmpty() && cell.getColorId() == selectedColorId) {
             cell.fill(selectedColor, selectedColorId);
@@ -538,23 +549,25 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     public void render(float delta) {
         ScreenUtils.clear(COLOR_BACKGROUND);
 
-        // Smooth camera interpolation every frame
         updateCameraSmooth(delta);
 
-        // Check if stroke timer should activate
         if (strokeTimerActive && !isStroking && !isPanning) {
             touchDownTime += delta;
             if (touchDownTime >= STROKE_ACTIVATION_TIME) {
                 isStroking = true;
                 strokeTimerActive = false;
                 Gdx.app.log(TAG, "Stroke painting activated");
-                // Immediately paint the cell we're holding
                 handleStrokeMotion(touchDownX, touchDownY);
             }
         }
 
         gameplayStage.act(delta);
         gameplayStage.getViewport().apply();
+
+        // OPTIMIZED: Draw all cell backgrounds in one batch
+        drawCellBackgroundsBatched();
+
+        // Then let stage draw (which handles text)
         gameplayStage.draw();
 
         drawCellBorders();
@@ -562,6 +575,46 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         hudStage.act(delta);
         hudStage.getViewport().apply();
         hudStage.draw();
+    }
+
+    // NEW: Batched cell background rendering
+    private void drawCellBackgroundsBatched() {
+        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+
+        // Calculate visible bounds with buffer
+        float bufferMultiplier = 1.5f;
+        float camHalfWidth = camera.viewportWidth * camera.zoom * bufferMultiplier / 2f;
+        float camHalfHeight = camera.viewportHeight * camera.zoom * bufferMultiplier / 2f;
+
+        float camLeft = camera.position.x - camHalfWidth;
+        float camRight = camera.position.x + camHalfWidth;
+        float camBottom = camera.position.y - camHalfHeight;
+        float camTop = camera.position.y + camHalfHeight;
+
+        game.getBatch().setProjectionMatrix(gameplayStage.getCamera().combined);
+        game.getBatch().begin();
+
+        // Draw all visible cell backgrounds in a single batch
+        for (Cell cell : gameCells) {
+            float x = cell.getX();
+            float y = cell.getY();
+            float width = cell.getWidth();
+            float height = cell.getHeight();
+
+            // Culling check
+            if (x + width < camLeft || x > camRight ||
+                y + height < camBottom || y > camTop) {
+                continue;
+            }
+
+            // Get the appropriate color for this cell
+            Color cellColor = cell.getDisplayColor(currentZoom, selectedColorId);
+            game.getBatch().setColor(cellColor);
+            game.getBatch().draw(whitePixelTexture, x, y, width, height);
+        }
+
+        game.getBatch().setColor(Color.WHITE);
+        game.getBatch().end();
     }
 
     @Override
