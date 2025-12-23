@@ -129,12 +129,14 @@ public class Cell extends Actor {
         font.getData().setScale(scale);
         font.setColor(Color.BLACK);
 
-        font.draw(batch, cachedTextLayout, cachedTextX, cachedTextY);
+        // FIXED: Draw text at cell position + cached offset
+        font.draw(batch, cachedTextLayout, getX() + cachedTextX, getY() + cachedTextY);
 
         if (isHudCell && isSelected) {
             batch.setColor(Color.BLACK);
             Texture whitePixel = gameScreen.getWhitePixelTexture();
-            batch.draw(whitePixel, cachedTextX, cachedTextY - cachedTextLayout.height - 30,
+            // FIXED: Also use relative positioning for the underline
+            batch.draw(whitePixel, getX() + cachedTextX, getY() + cachedTextY - cachedTextLayout.height - 30,
                 cachedTextLayout.width, 10);
             batch.setColor(Color.WHITE);
         }
@@ -148,8 +150,9 @@ public class Cell extends Actor {
         }
 
         cachedTextLayout.setText(font, cachedColorIdString);
-        cachedTextX = getX() + (getWidth() - cachedTextLayout.width) / 2;
-        cachedTextY = getY() + (getHeight() + cachedTextLayout.height) / 2;
+        // FIXED: Calculate relative offsets, not absolute coordinates
+        cachedTextX = (getWidth() - cachedTextLayout.width) / 2;
+        cachedTextY = (getHeight() + cachedTextLayout.height) / 2;
         textLayoutDirty = false;
     }
 

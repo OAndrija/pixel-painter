@@ -121,6 +121,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private float touchDownTime = 0;
     private boolean strokeTimerActive = false;
 
+    private float pageWidth;
+    private boolean isSnapping = false;
+
     private List<CellRenderData> visibleCellsCache = new ArrayList<>();
     private static class CellRenderData {
         float x, y, width, height;
@@ -407,6 +410,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         // This table will scroll horizontally
         Table pagesTable = new Table();
+        pagesTable.defaults().space(0);
 
         Color[] paletteColors = pixelArtItem.getPaletteColors();
         int numColors = paletteColors.length - 1;
@@ -415,12 +419,14 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         int rows = 2;
 
         float cellSize = hudViewport.getScreenWidth() / columns;
+        pageWidth = cellSize * columns; // Store page width for snapping
 
         int colorIndex = 1;
 
         while (colorIndex <= numColors) {
             // One "page" = 2x5
             Table page = new Table();
+            page.defaults().space(0);
 
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < columns; c++) {
@@ -450,7 +456,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
                 page.row();
             }
 
-            pagesTable.add(page).padRight(10);
+            pagesTable.add(page);
         }
 
         hudScrollPane = new ScrollPane(pagesTable);
@@ -470,6 +476,59 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         }
 
         return root;
+    }
+
+    // Add this new method to handle snapping:
+    private void updateHudScrollSnapping(float delta) {
+        if (hudScrollPane == null || isSnapping) {
+            return;
+        }
+
+        // Check if scrolling has stopped (velocity near zero)
+        if (!hudScrollPane.isPanning() && !hudScrollPane.isFlinging()) {
+            float currentScrollX = hudScrollPane.getScrollX();
+
+            // Calculate which page we're closest to
+            int nearestPage = Math.round(currentScrollX / pageWidth);
+            float targetScrollX = nearestPage * pageWidth;
+
+            // Only snap if we're not already at the target
+            float distance = Math.abs(currentScrollX - targetScrollX);
+            if (distance > 1f) {
+                isSnapping = true;
+                snapToPosition(targetScrollX);
+            }
+        }
+    }
+
+    // Add this helper method for smooth snapping animation:
+    private void snapToPosition(final float targetX) {
+        final float startX = hudScrollPane.getScrollX();
+        final float distance = targetX - startX;
+
+        // Use a timer to animate the snap
+        final float snapDuration = 0.2f; // 200ms snap animation
+        final float[] elapsed = {0f};
+
+        com.badlogic.gdx.utils.Timer.schedule(new com.badlogic.gdx.utils.Timer.Task() {
+            @Override
+            public void run() {
+                elapsed[0] += 0.016f; // Roughly 60fps
+                float progress = Math.min(elapsed[0] / snapDuration, 1f);
+
+                // Ease-out interpolation for smooth deceleration
+                float easedProgress = 1f - (float) Math.pow(1f - progress, 3);
+                float newScrollX = startX + (distance * easedProgress);
+
+                hudScrollPane.setScrollX(newScrollX);
+
+                if (progress >= 1f) {
+                    hudScrollPane.setScrollX(targetX);
+                    isSnapping = false;
+                    this.cancel();
+                }
+            }
+        }, 0f, 0.016f);
     }
 
     private void handleColorSelection(Cell colorCell, Color color, int colorId) {
@@ -564,14 +623,13 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         gameplayStage.act(delta);
         gameplayStage.getViewport().apply();
 
-        // OPTIMIZED: Draw all cell backgrounds in one batch
         drawCellBackgroundsBatched();
 
-        // Then let stage draw (which handles text)
         gameplayStage.draw();
 
         drawCellBorders();
 
+        updateHudScrollSnapping(delta);
         hudStage.act(delta);
         hudStage.getViewport().apply();
         hudStage.draw();
