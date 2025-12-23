@@ -123,7 +123,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     private float pageWidth;
     private boolean isSnapping = false;
-
+    private Table pageIndicatorContainer;
+    private int totalPages;
+    private int currentPage = 0;
     private List<CellRenderData> visibleCellsCache = new ArrayList<>();
     private static class CellRenderData {
         float x, y, width, height;
@@ -422,6 +424,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         pageWidth = cellSize * columns; // Store page width for snapping
 
         int colorIndex = 1;
+        int pageCount = 0;
 
         while (colorIndex <= numColors) {
             // One "page" = 2x5
@@ -457,7 +460,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             }
 
             pagesTable.add(page);
+            pageCount++;
         }
+
+        totalPages = pageCount;
 
         hudScrollPane = new ScrollPane(pagesTable);
         hudScrollPane.setScrollingDisabled(false, true);
@@ -465,10 +471,24 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         hudScrollPane.setOverscroll(false, false);
         hudScrollPane.setScrollbarsVisible(false);
 
+        // Create page indicator
+        pageIndicatorContainer = new Table();
+        pageIndicatorContainer.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
+        pageIndicatorContainer.setColor(1f, 1f, 1f, 1f);
+        updatePageIndicator();
+
+        // Add both scroll pane and indicator to root
         root.add(hudScrollPane)
             .height(cellSize * rows)
             .expandX()
-            .fillX();
+            .fillX()
+            .row();
+
+        root.add(pageIndicatorContainer)
+            .height(40)
+            .expandX()
+            .fillX()
+            .padTop(5);
 
         // Select first color by default
         if (!hudCells.isEmpty()) {
@@ -478,16 +498,78 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         return root;
     }
 
-    // Add this new method to handle snapping:
+    // Add this new method to create/update the page indicator dots:
+    private void updatePageIndicator() {
+        if (pageIndicatorContainer == null) {
+            return;
+        }
+
+        pageIndicatorContainer.clear();
+        pageIndicatorContainer.center();
+
+        float dotSize = 12f;
+        float dotSpacing = 20f;
+
+        for (int i = 0; i < totalPages; i++) {
+            final int pageIndex = i;
+
+            // Create dot using whitePixelTexture
+            Table dot = new Table();
+            dot.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
+
+            // Active page: larger and darker, Inactive: smaller and lighter
+            if (i == currentPage) {
+                dot.setColor(0.3f, 0.3f, 0.3f, 1f); // Dark gray
+                pageIndicatorContainer.add(dot)
+                    .size(dotSize * 1.2f, dotSize * 1.2f)
+                    .padLeft(i == 0 ? 0 : dotSpacing / 2)
+                    .padRight(dotSpacing / 2);
+            } else {
+                dot.setColor(0.7f, 0.7f, 0.7f, 1f); // Light gray
+                pageIndicatorContainer.add(dot)
+                    .size(dotSize, dotSize)
+                    .padLeft(i == 0 ? 0 : dotSpacing / 2)
+                    .padRight(dotSpacing / 2);
+            }
+
+            // Make dots clickable to jump to that page
+            dot.addListener(new ClickListener() {
+                @Override
+                public void clicked(InputEvent event, float x, float y) {
+                    jumpToPage(pageIndex);
+                }
+            });
+        }
+    }
+
+    // Add this method to jump to a specific page:
+    private void jumpToPage(int pageIndex) {
+        if (hudScrollPane == null || pageIndex < 0 || pageIndex >= totalPages) {
+            return;
+        }
+
+        float targetScrollX = pageIndex * pageWidth;
+        snapToPosition(targetScrollX);
+        currentPage = pageIndex;
+        updatePageIndicator();
+    }
+
+    // Update your updateHudScrollSnapping method to also update the indicator:
     private void updateHudScrollSnapping(float delta) {
         if (hudScrollPane == null || isSnapping) {
             return;
         }
 
+        // Update current page based on scroll position
+        float currentScrollX = hudScrollPane.getScrollX();
+        int newPage = Math.round(currentScrollX / pageWidth);
+        if (newPage != currentPage && newPage >= 0 && newPage < totalPages) {
+            currentPage = newPage;
+            updatePageIndicator();
+        }
+
         // Check if scrolling has stopped (velocity near zero)
         if (!hudScrollPane.isPanning() && !hudScrollPane.isFlinging()) {
-            float currentScrollX = hudScrollPane.getScrollX();
-
             // Calculate which page we're closest to
             int nearestPage = Math.round(currentScrollX / pageWidth);
             float targetScrollX = nearestPage * pageWidth;
@@ -497,9 +579,14 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             if (distance > 1f) {
                 isSnapping = true;
                 snapToPosition(targetScrollX);
+                if (nearestPage != currentPage) {
+                    currentPage = nearestPage;
+                    updatePageIndicator();
+                }
             }
         }
     }
+
 
     // Add this helper method for smooth snapping animation:
     private void snapToPosition(final float targetX) {
