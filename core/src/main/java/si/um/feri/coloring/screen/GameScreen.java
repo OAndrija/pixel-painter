@@ -103,9 +103,19 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private float targetCameraY;
     private float targetZoom = 1.0f;
 
+    private boolean isPanning = false;
+    private static final float PAN_THRESHOLD = 10f; // pixels moved to consider it a pan
+    private float touchDownX = 0;
+    private float touchDownY = 0;
+
     // Lerp speeds (adjust these for responsiveness vs smoothness)
     private static final float CAMERA_LERP_SPEED = 0.15f;  // Higher = faster, more responsive
     private static final float ZOOM_LERP_SPEED = 0.12f;     // Slightly slower for zoom feels better
+
+    private boolean isStroking = false;
+    private static final float STROKE_THRESHOLD = 5f; // pixels moved to start stroke painting
+    private Cell lastStrokedCell = null;
+    private int strokeStartPointerCount = 0;
 
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
@@ -350,6 +360,11 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     }
 
     private void handleCellClick(Cell cell, int row, int col) {
+        // Ignore clicks that were actually pan or stroke gestures
+        if (isPanning || isStroking) {
+            return;
+        }
+
         if (cell.isEmpty() && cell.getColorId() == selectedColorId) {
             cell.fill(selectedColor, selectedColorId);
 
@@ -627,15 +642,51 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             return false;
         }
 
-        // Update TARGET position instead of current position
-        targetCameraX -= deltaX * currentZoom;
-        targetCameraY += deltaY * currentZoom;
+        float totalMovement = Math.abs(x - touchDownX) + Math.abs(y - touchDownY);
 
-        clampTargetCamera();
+        // Multi-touch gestures (2+ fingers) are always panning
+        if (strokeStartPointerCount >= 2) {
+            if (totalMovement > PAN_THRESHOLD) {
+                isPanning = true;
+                isStroking = false;
+            }
+
+            if (isPanning) {
+                targetCameraX -= deltaX * currentZoom;
+                targetCameraY += deltaY * currentZoom;
+                clampTargetCamera();
+            }
+            return true;
+        }
+
+        // Single touch: decide between stroking and panning
+        if (!isPanning && !isStroking) {
+            // Haven't decided yet - check what we touched initially
+            Vector2 stageCoords = gameplayStage.screenToStageCoordinates(new Vector2(touchDownX, touchDownY));
+            Actor hitActor = gameplayStage.hit(stageCoords.x, stageCoords.y, true);
+
+            if (totalMovement > STROKE_THRESHOLD) {
+                // If we started on a cell, enable stroking; otherwise, enable panning
+                if (hitActor instanceof Cell) {
+                    isStroking = true;
+                } else {
+                    isPanning = true;
+                }
+            }
+        }
+
+        // Handle stroking (paint cells while moving)
+        if (isStroking) {
+            handleStrokeMotion(x, y);
+        } else if (isPanning) {
+            // Pan the camera
+            targetCameraX -= deltaX * currentZoom;
+            targetCameraY += deltaY * currentZoom;
+            clampTargetCamera();
+        }
 
         return true;
     }
-
 
     // REPLACE your clampCamera method with this version that clamps targets:
     private void clampTargetCamera() {
@@ -681,6 +732,42 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         }
     }
 
+    // Add stroke motion handler:
+    private void handleStrokeMotion(float screenX, float screenY) {
+        // Convert screen coordinates to gameplay stage coordinates
+        Vector2 stageCoords = gameplayStage.screenToStageCoordinates(new Vector2(screenX, screenY));
+
+        // Hit test to find which cell is under the touch
+        Actor hitActor = gameplayStage.hit(stageCoords.x, stageCoords.y, true);
+
+        if (hitActor instanceof Cell) {
+            Cell cell = (Cell) hitActor;
+
+            // Only color if:
+            // 1. It's a different cell than last stroked (prevent repeated fills)
+            // 2. The cell is empty
+            // 3. The cell's colorId matches selected color
+            if (cell != lastStrokedCell &&
+                cell.isEmpty() &&
+                cell.getColorId() == selectedColorId) {
+
+                // Find the cell's row and column
+                int cellIndex = gameCells.indexOf(cell);
+                if (cellIndex >= 0) {
+                    int row = cellIndex / columns;
+                    int col = cellIndex % columns;
+
+                    // Fill the cell
+                    cell.fill(selectedColor, selectedColorId);
+                    pixelArtItem.setPixelColored(row, col, selectedColorId);
+                    GameManager.INSTANCE.incrementPixelsColored();
+
+                    lastStrokedCell = cell;
+                }
+            }
+        }
+    }
+
     // Unused GestureListener methods
     @Override
     public boolean zoom(float initialDistance, float distance) {
@@ -694,6 +781,14 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         // Check if touch is inside HUD ScrollPane
         gestureStartedOnHud = hudScrollPane.hit(hudCoords.x, hudCoords.y, true) != null;
+
+        // Track touch position to detect panning vs stroking
+        isPanning = false;
+        isStroking = false;
+        touchDownX = x;
+        touchDownY = y;
+        lastStrokedCell = null;
+        strokeStartPointerCount = pointer + 1; // Track how many pointers are down
 
         return false;
     }
@@ -716,6 +811,16 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     @Override
     public boolean panStop(float x, float y, int pointer, int button) {
         gestureStartedOnHud = false;
+        isStroking = false;
+        lastStrokedCell = null;
+
+        // Small delay before resetting to ensure click listener sees the flag
+        com.badlogic.gdx.utils.Timer.schedule(new com.badlogic.gdx.utils.Timer.Task() {
+            @Override
+            public void run() {
+                isPanning = false;
+            }
+        }, 0.1f);
         return false;
     }
 
@@ -755,6 +860,10 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     public Texture getWhitePixelTexture() {
         return whitePixelTexture;
     }
+    public boolean isPanning() {
+        return isPanning;
+    }
+
 
     /**
      * Get the gameplay camera for culling calculations

@@ -26,6 +26,7 @@ public class Cell extends Actor {
     private float cachedTextX;
     private float cachedTextY;
     private boolean textLayoutDirty = true;
+    private String cachedColorIdString = ""; // Track what we last rendered
 
     public Cell(GameScreen gameScreen, BitmapFont font, boolean isHudCell) {
         this.gameScreen = gameScreen;
@@ -75,6 +76,13 @@ public class Cell extends Actor {
     }
 
     private void drawCellNumber(Batch batch) {
+        // Check if colorId changed and invalidate cache
+        String currentColorIdString = String.valueOf(colorId);
+        if (!currentColorIdString.equals(cachedColorIdString)) {
+            textLayoutDirty = true;
+            cachedColorIdString = currentColorIdString;
+        }
+
         // Update cached text layout if needed
         if (textLayoutDirty || cachedTextLayout == null) {
             updateTextLayout();
@@ -106,7 +114,7 @@ public class Cell extends Actor {
             cachedTextLayout = new GlyphLayout();
         }
 
-        cachedTextLayout.setText(font, String.valueOf(colorId));
+        cachedTextLayout.setText(font, cachedColorIdString);
         cachedTextX = getX() + (getWidth() - cachedTextLayout.width) / 2;
         cachedTextY = getY() + (getHeight() + cachedTextLayout.height) / 2;
         textLayoutDirty = false;
@@ -194,6 +202,7 @@ public class Cell extends Actor {
 
         if (isHudCell) {
             this.colorId = colorId;
+            cachedColorIdString = String.valueOf(colorId);
             textLayoutDirty = true;
         }
     }
@@ -229,6 +238,7 @@ public class Cell extends Actor {
 
     public void setColorId(int colorId) {
         this.colorId = colorId;
+        cachedColorIdString = String.valueOf(colorId);
         textLayoutDirty = true;
     }
 
