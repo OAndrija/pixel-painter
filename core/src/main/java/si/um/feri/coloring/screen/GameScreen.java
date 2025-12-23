@@ -68,6 +68,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     private Stage gameplayStage;
     private Stage hudStage;
+    private Texture whitePixelTexture;
 
     private BitmapFont font16;
     private BitmapFont font32;
@@ -138,7 +139,7 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
         // Create optimized border texture (replaces ShapeRenderer)
         createBorderTexture();
-
+        createWhitePixelTexture();
         // Get dimensions from pixel art data
         rows = pixelArtItem.getPixelArtData().height;
         columns = pixelArtItem.getPixelArtData().width;
@@ -548,6 +549,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         if (borderTexture != null) {
             borderTexture.dispose();
         }
+        if (whitePixelTexture != null) {
+            whitePixelTexture.dispose();
+        }
     }
 
     // ==================== OPTIMIZED GESTURE DETECTION ====================
@@ -738,6 +742,18 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     public void setShowBorders(boolean showBorders) {
         this.showBorders = showBorders;
+    }
+
+    private void createWhitePixelTexture() {
+        Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        pixmap.setColor(Color.WHITE);
+        pixmap.fill();
+        whitePixelTexture = new Texture(pixmap);
+        pixmap.dispose();
+    }
+
+    public Texture getWhitePixelTexture() {
+        return whitePixelTexture;
     }
 
     /**
