@@ -34,6 +34,11 @@ public class Cell extends Actor {
 
     @Override
     public void draw(Batch batch, float parentAlpha) {
+        // Skip culling for HUD cells - always draw them
+        if (!isHudCell && !isVisibleInCamera()) {
+            return;
+        }
+
         Color batchColor = getColor();
 
         boolean shouldDim = colorId == gameScreen.getSelectedColorId();
@@ -76,6 +81,39 @@ public class Cell extends Actor {
 
             font.getData().setScale(1.0f);
         }
+    }
+
+    /**
+     * Check if this cell is visible in the camera's view with a buffer zone.
+     * Buffer prevents pop-in by rendering cells slightly outside the visible area.
+     */
+    private boolean isVisibleInCamera() {
+        com.badlogic.gdx.graphics.OrthographicCamera camera = gameScreen.getGameplayCamera();
+        if (camera == null) {
+            return true; // If no camera, render everything
+        }
+
+        // Cell bounds
+        float cellX = getX();
+        float cellY = getY();
+        float cellWidth = getWidth();
+        float cellHeight = getHeight();
+
+        // Camera view bounds with buffer (1.5x to render cells outside visible area)
+        float bufferMultiplier = 1.5f;
+        float camHalfWidth = camera.viewportWidth * camera.zoom * bufferMultiplier / 2f;
+        float camHalfHeight = camera.viewportHeight * camera.zoom * bufferMultiplier / 2f;
+
+        float camLeft = camera.position.x - camHalfWidth;
+        float camRight = camera.position.x + camHalfWidth;
+        float camBottom = camera.position.y - camHalfHeight;
+        float camTop = camera.position.y + camHalfHeight;
+
+        // Check if cell intersects with buffered camera view
+        return !(cellX + cellWidth < camLeft ||
+            cellX > camRight ||
+            cellY + cellHeight < camBottom ||
+            cellY > camTop);
     }
 
     /**

@@ -98,10 +98,13 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     private boolean showBorders = true;
     private boolean gestureStartedOnHud = false;
 
-    // Camera optimization tracking
-    private float lastCameraX = 0;
-    private float lastCameraY = 0;
-    private float lastCameraZoom = 1.0f;
+    private float targetCameraX;
+    private float targetCameraY;
+    private float targetZoom = 1.0f;
+
+    // Lerp speeds (adjust these for responsiveness vs smoothness)
+    private static final float CAMERA_LERP_SPEED = 0.15f;  // Higher = faster, more responsive
+    private static final float ZOOM_LERP_SPEED = 0.12f;     // Slightly slower for zoom feels better
 
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
@@ -171,16 +174,16 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             currentZoom = 1.0f;
         }
 
-        // Apply initial zoom and center camera
         OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
         camera.zoom = currentZoom;
         camera.position.set(gameplayStage.getWidth() / 2, gameplayStage.getHeight() / 2, 0);
-        camera.update();
 
-        // Store initial camera position for optimization
-        lastCameraX = camera.position.x;
-        lastCameraY = camera.position.y;
-        lastCameraZoom = camera.zoom;
+        // Initialize target values to current camera state
+        targetCameraX = camera.position.x;
+        targetCameraY = camera.position.y;
+        targetZoom = currentZoom;
+
+        camera.update();
 
         // Create game grid
         gridTable = createGameGrid(cellSize);
@@ -515,6 +518,9 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
     public void render(float delta) {
         ScreenUtils.clear(COLOR_BACKGROUND);
 
+        // Smooth camera interpolation every frame
+        updateCameraSmooth(delta);
+
         gameplayStage.act(delta);
         gameplayStage.getViewport().apply();
         gameplayStage.draw();
@@ -546,33 +552,70 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     // ==================== OPTIMIZED GESTURE DETECTION ====================
 
+    private void updateCameraSmooth(float delta) {
+        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+
+        // Interpolate zoom (frame-rate independent)
+        float zoomLerpAlpha = 1f - (float) Math.pow(1f - ZOOM_LERP_SPEED, delta * 60f);
+        currentZoom = MathUtils.lerp(currentZoom, targetZoom, zoomLerpAlpha);
+        camera.zoom = currentZoom;
+
+        // Interpolate position (frame-rate independent)
+        float posLerpAlpha = 1f - (float) Math.pow(1f - CAMERA_LERP_SPEED, delta * 60f);
+        camera.position.x = MathUtils.lerp(camera.position.x, targetCameraX, posLerpAlpha);
+        camera.position.y = MathUtils.lerp(camera.position.y, targetCameraY, posLerpAlpha);
+
+        // Always update camera (no threshold checks)
+        camera.update();
+    }
+
+    // REPLACE your pinch method:
     @Override
     public boolean pinch(Vector2 initialPointer1, Vector2 initialPointer2,
                          Vector2 pointer1, Vector2 pointer2) {
-
         if (gestureStartedOnHud) {
             return false;
         }
 
-        // Optimized zoom calculation
+        // Calculate zoom factor
         float initialDistance = initialPointer1.dst(initialPointer2);
         float currentDistance = pointer1.dst(pointer2);
-
         float zoomFactor = initialDistance / currentDistance;
 
-        currentZoom = MathUtils.clamp(
-            currentZoom * zoomFactor,
+        // Dampen zoom factor to require more effort (adjust 0.3f for sensitivity: lower = less sensitive)
+        float zoomSensitivity = 0.2f;
+        float dampedZoomFactor = 1.0f + (zoomFactor - 1.0f) * zoomSensitivity;
+
+        // Update TARGET zoom instead of current zoom
+        targetZoom = MathUtils.clamp(
+            targetZoom * dampedZoomFactor,
             ZOOM_MIN,
             ZOOM_MAX
         );
 
-        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
-        camera.zoom = currentZoom;
+        // Calculate pinch center and adjust camera position to zoom towards it
+        Vector2 pinchCenter = new Vector2(
+            (pointer1.x + pointer2.x) / 2f,
+            (pointer1.y + pointer2.y) / 2f
+        );
 
-        clampCamera(camera);
+        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+
+        // Use Vector3 for unproject (z=0 for 2D)
+        com.badlogic.gdx.math.Vector3 worldPinchCenter = camera.unproject(
+            new com.badlogic.gdx.math.Vector3(pinchCenter.x, pinchCenter.y, 0)
+        );
+
+        // Adjust target position to zoom towards pinch center
+        float zoomDiff = targetZoom - currentZoom;
+        targetCameraX += (camera.position.x - worldPinchCenter.x) * zoomDiff * 0.1f;
+        targetCameraY += (camera.position.y - worldPinchCenter.y) * zoomDiff * 0.1f;
+
+        clampTargetCamera();
 
         return true;
     }
+
 
     @Override
     public boolean pan(float x, float y, float deltaX, float deltaY) {
@@ -580,19 +623,22 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
             return false;
         }
 
-        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+        // Update TARGET position instead of current position
+        targetCameraX -= deltaX * currentZoom;
+        targetCameraY += deltaY * currentZoom;
 
-        // Apply movement with zoom factor
-        camera.translate(-deltaX * currentZoom, deltaY * currentZoom);
-
-        clampCamera(camera);
+        clampTargetCamera();
 
         return true;
     }
 
-    private void clampCamera(OrthographicCamera camera) {
-        float effectiveViewportWidth = camera.viewportWidth * camera.zoom;
-        float effectiveViewportHeight = camera.viewportHeight * camera.zoom;
+
+    // REPLACE your clampCamera method with this version that clamps targets:
+    private void clampTargetCamera() {
+        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+
+        float effectiveViewportWidth = camera.viewportWidth * targetZoom;
+        float effectiveViewportHeight = camera.viewportHeight * targetZoom;
 
         float camHalfWidth = effectiveViewportWidth / 2f;
         float camHalfHeight = effectiveViewportHeight / 2f;
@@ -600,7 +646,6 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         float stageCenterX = camera.viewportWidth / 2f;
         float stageCenterY = camera.viewportHeight / 2f;
 
-        // Asymmetric padding: more at bottom for HUD
         float paddingLeft = (columns * cellSize * worldPaddingSides);
         float paddingRight = (columns * cellSize * worldPaddingSides);
         float paddingTop = (rows * cellSize * worldPaddingSides);
@@ -612,35 +657,23 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
         float worldTop = stageCenterY + (rows * cellSize) / 2f + paddingTop;
 
         if (worldWidth > effectiveViewportWidth) {
-            camera.position.x = MathUtils.clamp(
-                camera.position.x,
+            targetCameraX = MathUtils.clamp(
+                targetCameraX,
                 worldLeft + camHalfWidth,
                 worldRight - camHalfWidth
             );
         } else {
-            camera.position.x = stageCenterX;
+            targetCameraX = stageCenterX;
         }
 
         if (worldHeight > effectiveViewportHeight) {
-            camera.position.y = MathUtils.clamp(
-                camera.position.y,
+            targetCameraY = MathUtils.clamp(
+                targetCameraY,
                 worldBottom + camHalfHeight,
                 worldTop - camHalfHeight
             );
         } else {
-            camera.position.y = stageCenterY;
-        }
-
-        // Only update camera if position changed significantly (reduces unnecessary updates)
-        float dx = Math.abs(camera.position.x - lastCameraX);
-        float dy = Math.abs(camera.position.y - lastCameraY);
-        float dz = Math.abs(camera.zoom - lastCameraZoom);
-
-        if (dx > CAMERA_UPDATE_THRESHOLD || dy > CAMERA_UPDATE_THRESHOLD || dz > ZOOM_UPDATE_THRESHOLD) {
-            camera.update();
-            lastCameraX = camera.position.x;
-            lastCameraY = camera.position.y;
-            lastCameraZoom = camera.zoom;
+            targetCameraY = stageCenterY;
         }
     }
 
@@ -705,5 +738,15 @@ public class GameScreen extends ScreenAdapter implements GestureDetector.Gesture
 
     public void setShowBorders(boolean showBorders) {
         this.showBorders = showBorders;
+    }
+
+    /**
+     * Get the gameplay camera for culling calculations
+     */
+    public OrthographicCamera getGameplayCamera() {
+        if (gameplayViewport != null) {
+            return (OrthographicCamera) gameplayViewport.getCamera();
+        }
+        return null;
     }
 }
