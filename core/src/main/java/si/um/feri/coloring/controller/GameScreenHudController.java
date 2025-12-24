@@ -2,7 +2,6 @@ package si.um.feri.coloring.controller;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.scenes.scene2d.Actor;
@@ -36,7 +35,7 @@ public class GameScreenHudController {
     private static final float PAGE_INDICATOR_HEIGHT = 40f;
     private static final float DOT_SIZE = 12f;
     private static final float DOT_SPACING = 20f;
-    private static final float SNAP_DURATION = 0.2f;
+    private static final float SNAP_DURATION = 0.15f; // Faster snapping
 
     // Colors
     private static final Color SEPARATOR_COLOR = new Color(0.1f, 0.1f, 0.1f, 1f);
@@ -47,7 +46,8 @@ public class GameScreenHudController {
     private final GameScreen gameScreen;
     private final Viewport hudViewport;
     private final TextureRegion whitePixelTexture;
-    private final BitmapFont font;
+    private final BitmapFont font16;
+    private final BitmapFont font32;
     private final PixelArtItem pixelArtItem;
 
     private ScrollPane hudScrollPane;
@@ -57,7 +57,9 @@ public class GameScreenHudController {
     private float pageWidth;
     private int totalPages;
     private int currentPage = 0;
+    private int targetPage = 0;
     private boolean isSnapping = false;
+    private float lastScrollX = 0f;
 
     // Callbacks
     private ColorSelectionListener colorSelectionListener;
@@ -70,12 +72,14 @@ public class GameScreenHudController {
         GameScreen gameScreen,
         Viewport hudViewport,
         TextureRegion whitePixelTexture,
-        BitmapFont font,
+        BitmapFont font16,
+        BitmapFont font32,
         PixelArtItem pixelArtItem) {
         this.gameScreen = gameScreen;
         this.hudViewport = hudViewport;
         this.whitePixelTexture = whitePixelTexture;
-        this.font = font;
+        this.font16 = font16;
+        this.font32 = font32;
         this.pixelArtItem = pixelArtItem;
         this.hudCells = new ArrayList<>();
     }
@@ -104,6 +108,9 @@ public class GameScreenHudController {
         hudScrollPane.setFadeScrollBars(false);
         hudScrollPane.setOverscroll(false, false);
         hudScrollPane.setScrollbarsVisible(false);
+        hudScrollPane.setFlickScroll(true);
+        hudScrollPane.setFlingTime(0.3f); // Shorter fling time
+        hudScrollPane.setVelocityX(0.6f); // Less resistance for easier scrolling
 
         // Create page indicator
         pageIndicatorContainer = new Table();
@@ -188,7 +195,7 @@ public class GameScreenHudController {
                 final int colorId = colorIndex;
 
                 if (cellColor != null) {
-                    final Cell colorCell = new Cell(gameScreen, font, true);
+                    final Cell colorCell = new Cell(gameScreen, font16, font32, true);
                     colorCell.setSize(cellSize, cellSize);
                     colorCell.fill(cellColor, colorId);
 
@@ -268,37 +275,64 @@ public class GameScreenHudController {
     }
 
     private void updateScrollSnapping(float delta) {
-        if (hudScrollPane == null || isSnapping) {
+        if (hudScrollPane == null) {
             return;
         }
 
         float currentScrollX = hudScrollPane.getScrollX();
-        int newPage = Math.round(currentScrollX / pageWidth);
 
-        // Update page indicator if page changed
-        if (newPage != currentPage && newPage >= 0 && newPage < totalPages) {
-            currentPage = newPage;
-            updatePageIndicator();
+        // During snapping, enforce the target
+        if (isSnapping) {
+            return;
         }
 
-        // Snap to nearest page when user stops scrolling
-        if (!hudScrollPane.isPanning() && !hudScrollPane.isFlinging()) {
-            int nearestPage = Math.round(currentScrollX / pageWidth);
-            float targetScrollX = nearestPage * pageWidth;
+        // Detect when scrolling is active
+        if (hudScrollPane.isPanning() || hudScrollPane.isFlinging()) {
+            lastScrollX = currentScrollX;
 
-            float distance = Math.abs(currentScrollX - targetScrollX);
-            if (distance > 1f) {
-                isSnapping = true;
-                snapToPosition(targetScrollX);
-                if (nearestPage != currentPage) {
-                    currentPage = nearestPage;
-                    updatePageIndicator();
+            // Cancel any ongoing fling if we're too far from a page boundary
+            if (hudScrollPane.isFlinging()) {
+                float distanceFromPage = currentScrollX % pageWidth;
+                float normalizedDistance = Math.min(distanceFromPage, pageWidth - distanceFromPage);
+
+                // If flinging would skip pages, cancel it early
+                if (normalizedDistance > pageWidth * 0.4f) {
+                    hudScrollPane.cancel();
                 }
             }
+            return;
+        }
+
+        // User has stopped interacting - snap to nearest page
+        int nearestPage = Math.round(currentScrollX / pageWidth);
+        nearestPage = Math.max(0, Math.min(nearestPage, totalPages - 1));
+
+        // Determine target page based on swipe direction
+        float swipeDistance = currentScrollX - (currentPage * pageWidth);
+
+        if (Math.abs(swipeDistance) > pageWidth * 0.25f) {
+            // Swipe was significant - move one page in that direction
+            if (swipeDistance > 0) {
+                targetPage = Math.min(currentPage + 1, totalPages - 1);
+            } else {
+                targetPage = Math.max(currentPage - 1, 0);
+            }
+        } else {
+            // Small swipe or just a tap - snap to nearest
+            targetPage = nearestPage;
+        }
+
+        float targetScrollX = targetPage * pageWidth;
+        float distance = Math.abs(currentScrollX - targetScrollX);
+
+        // Snap if not already at target
+        if (distance > 1f) {
+            isSnapping = true;
+            snapToPosition(targetScrollX, targetPage);
         }
     }
 
-    private void snapToPosition(final float targetX) {
+    private void snapToPosition(final float targetX, final int newPage) {
         final float startX = hudScrollPane.getScrollX();
         final float distance = targetX - startX;
         final float[] elapsed = {0f};
@@ -309,14 +343,16 @@ public class GameScreenHudController {
                 elapsed[0] += 0.016f;
                 float progress = Math.min(elapsed[0] / SNAP_DURATION, 1f);
 
-                // Cubic ease-out for smooth deceleration
-                float easedProgress = 1f - (float) Math.pow(1f - progress, 3);
+                // Quartic ease-out for more aggressive snapping
+                float easedProgress = 1f - (float) Math.pow(1f - progress, 4);
                 float newScrollX = startX + (distance * easedProgress);
 
                 hudScrollPane.setScrollX(newScrollX);
 
                 if (progress >= 1f) {
                     hudScrollPane.setScrollX(targetX);
+                    currentPage = newPage;
+                    updatePageIndicator();
                     isSnapping = false;
                     this.cancel();
                 }

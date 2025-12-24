@@ -12,6 +12,7 @@ import si.um.feri.coloring.screen.GameScreen;
 public class Cell extends Actor {
     private final GameScreen gameScreen;
     private final BitmapFont font;
+    private final BitmapFont largeFont;
 
     private Color currentColor = Color.WHITE;
     private Color grayscaleBackground = null;
@@ -21,14 +22,14 @@ public class Cell extends Actor {
     private final boolean isHudCell;
     private boolean isSelected = false;
 
-    // Cache for text rendering
+    // Cache for text rendering (gameplay cells only)
     private GlyphLayout cachedTextLayout;
     private float cachedTextX;
     private float cachedTextY;
     private boolean textLayoutDirty = true;
     private String cachedColorIdString = "";
 
-    // Cache for display color to avoid recalculation every frame
+    // Cache for display color to avoid recalculation every frame (gameplay cells only)
     private final Color cachedDisplayColor = new Color(Color.WHITE);
     private float lastZoomForCache = -1f;
     private int lastSelectedColorIdForCache = -1;
@@ -36,9 +37,10 @@ public class Cell extends Actor {
     // OPTIMIZATION: Reusable color for interpolation (no allocations)
     private final Color tempInterpolatedColor = new Color();
 
-    public Cell(GameScreen gameScreen, BitmapFont font, boolean isHudCell) {
+    public Cell(GameScreen gameScreen, BitmapFont font, BitmapFont largeFont, boolean isHudCell) {
         this.gameScreen = gameScreen;
         this.font = font;
+        this.largeFont = largeFont;
         this.isHudCell = isHudCell;
         setColor(Color.WHITE);
     }
@@ -70,8 +72,51 @@ public class Cell extends Actor {
         batch.draw(whitePixel, getX(), getY(), getWidth(), getHeight());
         batch.setColor(Color.WHITE);
 
-        // Draw number
-        drawCellNumber(batch);
+        // Draw number - no caching for HUD cells, always fresh
+        drawHudCellNumber(batch);
+    }
+
+    private void drawHudCellNumber(Batch batch) {
+        // Use appropriate font based on selection state
+        BitmapFont fontToUse = isSelected ? largeFont : font;
+
+        // Calculate contrasting text color fresh each time (no caching)
+        Color textColor = getContrastingTextColor();
+        fontToUse.setColor(textColor);
+
+        // Create layout fresh each time
+        GlyphLayout layout = new GlyphLayout();
+        layout.setText(fontToUse, String.valueOf(colorId));
+
+        // Calculate centered position
+        float textX = getX() + (getWidth() - layout.width) / 2;
+        float textY = getY() + (getHeight() + layout.height) / 2;
+
+        // Draw text
+        fontToUse.draw(batch, layout, textX, textY);
+
+        // Draw underline for selected HUD cells
+        if (isSelected) {
+            batch.setColor(textColor);
+            TextureRegion whitePixel = gameScreen.getWhitePixelRegion();
+
+            float underlineHeight = 5f;
+            float underlineY = textY - layout.height - 15;
+
+            batch.draw(whitePixel, textX, underlineY, layout.width, underlineHeight);
+            batch.setColor(Color.WHITE);
+        }
+    }
+
+    private Color getContrastingTextColor() {
+        Color bgColor = getColor();
+
+        // Simple perceived brightness formula
+        float brightness = (0.299f * bgColor.r + 0.587f * bgColor.g + 0.114f * bgColor.b);
+
+        // Lower threshold works better for warm colors like orange/brown
+        // If bright background, use black text. If dark background, use white text.
+        return brightness > 0.4f ? Color.BLACK : Color.WHITE;
     }
 
     /**
@@ -125,55 +170,14 @@ public class Cell extends Actor {
             updateTextLayout();
         }
 
-        float scale = isHudCell && isSelected ? 1.8f : 1.0f;
-        font.getData().setScale(scale);
+        font.setColor(Color.BLACK);
 
-        // Use contrasting color only for HUD cells, black for game cells
-        Color textColor = isHudCell ? getContrastingTextColor() : Color.BLACK;
-        font.setColor(textColor);
-
-        // Calculate text position (accounting for scale)
-        float textX, textY;
-        if (isHudCell && isSelected) {
-            // For scaled text, recalculate centering with scaled dimensions
-            float scaledWidth = cachedTextLayout.width * scale;
-            float scaledHeight = cachedTextLayout.height * scale;
-            textX = getX() + (getWidth() - scaledWidth) / 2;
-            textY = getY() + (getHeight() + scaledHeight) / 2;
-        } else {
-            // Use cached positions for unscaled text
-            textX = getX() + cachedTextX;
-            textY = getY() + cachedTextY;
-        }
+        // Calculate text position
+        float textX = getX() + cachedTextX;
+        float textY = getY() + cachedTextY;
 
         // Draw text
         font.draw(batch, cachedTextLayout, textX, textY);
-
-        // Draw underline for selected HUD cells
-        if (isHudCell && isSelected) {
-            batch.setColor(textColor);
-            TextureRegion whitePixel = gameScreen.getWhitePixelRegion();
-
-            float scaledWidth = cachedTextLayout.width * scale;
-            float underlineHeight = 5f; // Increased from implicit small value
-            float underlineY = textY - cachedTextLayout.height * scale - 15; // Better positioning
-
-            batch.draw(whitePixel, textX, underlineY, scaledWidth, underlineHeight);
-            batch.setColor(Color.WHITE);
-        }
-
-        font.getData().setScale(1.0f);
-    }
-
-    private Color getContrastingTextColor() {
-        Color bgColor = getColor();
-
-        // Simple perceived brightness formula
-        float brightness = (0.299f * bgColor.r + 0.587f * bgColor.g + 0.114f * bgColor.b);
-
-        // Lower threshold works better for warm colors like orange/brown
-        // If bright background, use black text. If dark background, use white text.
-        return brightness > 0.4f ? Color.BLACK : Color.WHITE;
     }
 
     private void updateTextLayout() {
@@ -190,13 +194,17 @@ public class Cell extends Actor {
     @Override
     protected void positionChanged() {
         super.positionChanged();
-        textLayoutDirty = true;
+        if (!isHudCell) {
+            textLayoutDirty = true;
+        }
     }
 
     @Override
     protected void sizeChanged() {
         super.sizeChanged();
-        textLayoutDirty = true;
+        if (!isHudCell) {
+            textLayoutDirty = true;
+        }
     }
 
     private boolean isVisibleInCamera() {
@@ -267,7 +275,6 @@ public class Cell extends Actor {
         if (isHudCell) {
             this.colorId = colorId;
             cachedColorIdString = String.valueOf(colorId);
-            textLayoutDirty = true;
         }
     }
 
@@ -286,7 +293,13 @@ public class Cell extends Actor {
     public void setTargetColor(Color targetColor) {
         if (targetColor != null && !isHudCell) {
             float luminance = 0.299f * targetColor.r + 0.587f * targetColor.g + 0.114f * targetColor.b;
-            this.grayscaleBackground = new Color(luminance, luminance, luminance, 1.0f);
+
+            // Brighten dark colors to make them more visible when unfilled
+            // Apply a curve that lifts dark values more than bright ones
+            float adjustedLuminance = luminance * 0.5f + 0.30f; // Shifts range from [0,1] to [0.35, 0.85]
+            adjustedLuminance = Math.min(adjustedLuminance, 0.85f); // Cap at 85% brightness
+
+            this.grayscaleBackground = new Color(adjustedLuminance, adjustedLuminance, adjustedLuminance, 1.0f);
 
             if (state == CellState.EMPTY) {
                 setColor(grayscaleBackground);
@@ -301,7 +314,9 @@ public class Cell extends Actor {
     public void setColorId(int colorId) {
         this.colorId = colorId;
         cachedColorIdString = String.valueOf(colorId);
-        textLayoutDirty = true;
+        if (!isHudCell) {
+            textLayoutDirty = true;
+        }
     }
 
     public CellState getState() {
@@ -314,7 +329,6 @@ public class Cell extends Actor {
 
     public void setSelected(boolean selected) {
         this.isSelected = selected;
-        textLayoutDirty = true;
     }
 
     public boolean isSelected() {

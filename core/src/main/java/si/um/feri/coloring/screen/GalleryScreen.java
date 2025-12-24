@@ -21,6 +21,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.ObjectMap;
 import com.badlogic.gdx.utils.ScreenUtils;
 
 import si.um.feri.coloring.ColoringGame;
@@ -53,7 +54,8 @@ public class GalleryScreen extends ScreenAdapter {
 
     // ==================== TEXTURES ====================
     private Texture containerBackgroundTexture;
-    private Array<Texture> previewTextures; // Store generated textures for cleanup
+    private ObjectMap<String, Texture> previewTextureCache; // Cache by ID
+    private ObjectMap<String, Float> lastKnownProgress; // Track progress to detect changes
 
     // ==================== OTHER RESOURCES ====================
     private final ColoringGame game;
@@ -64,6 +66,7 @@ public class GalleryScreen extends ScreenAdapter {
 
     // Pixel art items
     private Array<PixelArtItem> pixelArtItems;
+    private Array<PixelArtItem> allPixelArtItems; // Keep reference to ALL items for checking new starts
     private boolean pixelArtInitialized = false;
 
     public GalleryScreen(ColoringGame game) {
@@ -74,7 +77,9 @@ public class GalleryScreen extends ScreenAdapter {
         skin = assetManager.get(AssetDescriptors.SKIN);
 
         pixelArtItems = new Array<>();
-        previewTextures = new Array<>();
+        allPixelArtItems = new Array<>();
+        previewTextureCache = new ObjectMap<>();
+        lastKnownProgress = new ObjectMap<>();
 
         createTextures();
     }
@@ -102,11 +107,16 @@ public class GalleryScreen extends ScreenAdapter {
 
         setInput();
 
-        // Always reinitialize to get fresh list of all items
-        Gdx.app.log(TAG, "Reloading gallery - reinitializing pixel art...");
-        initializePixelArtItems();
-        loadAllPixelArt();
-        pixelArtInitialized = true;
+        // Initialize items only on first show
+        if (!pixelArtInitialized) {
+            Gdx.app.log(TAG, "First time initialization - loading all pixel art");
+            initializePixelArtItems();
+            loadAllPixelArt();
+            pixelArtInitialized = true;
+        } else {
+            Gdx.app.log(TAG, "Refreshing gallery - checking for updates and new items");
+            refreshPixelArtProgress();
+        }
 
         buildUI();
     }
@@ -126,13 +136,14 @@ public class GalleryScreen extends ScreenAdapter {
     public void dispose() {
         stage.dispose();
 
-        // Dispose all generated preview textures
-        for (Texture texture : previewTextures) {
+        // Dispose all cached preview textures
+        for (Texture texture : previewTextureCache.values()) {
             if (texture != null) {
                 texture.dispose();
             }
         }
-        previewTextures.clear();
+        previewTextureCache.clear();
+        lastKnownProgress.clear();
 
         if (containerBackgroundTexture != null) {
             containerBackgroundTexture.dispose();
@@ -153,14 +164,6 @@ public class GalleryScreen extends ScreenAdapter {
 
     private void buildUI() {
         stage.clear();
-
-        // Clear old textures
-        for (Texture texture : previewTextures) {
-            if (texture != null) {
-                texture.dispose();
-            }
-        }
-        previewTextures.clear();
 
         float screenW = stage.getViewport().getWorldWidth();
         float screenH = stage.getViewport().getWorldHeight();
@@ -275,10 +278,9 @@ public class GalleryScreen extends ScreenAdapter {
     private Table createItemCell(PixelArtItem item, int index, float verticalUnit) {
         Table cell = new Table();
 
-        // Generate preview texture and create Image actor
-        Texture previewTexture = generatePreviewTexture(item, (int)PREVIEW_SIZE);
+        // Get or generate preview texture
+        Texture previewTexture = getOrGeneratePreviewTexture(item, (int)PREVIEW_SIZE);
         if (previewTexture != null) {
-            previewTextures.add(previewTexture); // Track for cleanup
             Image previewImage = new Image(previewTexture);
             cell.add(previewImage).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
         } else {
@@ -301,7 +303,7 @@ public class GalleryScreen extends ScreenAdapter {
         } else if (item.isCompleted()) {
             status = "Completed";
         } else if (item.isLoaded()) {
-            status = "Ready";
+            status = String.format("%.0f%%", item.getCompletionPercentage() * 100);
         } else {
             status = "Error";
         }
@@ -351,7 +353,7 @@ public class GalleryScreen extends ScreenAdapter {
      * Initialize the list of pixel art items by discovering all preset images from atlas
      */
     private void initializePixelArtItems() {
-        pixelArtItems.clear();
+        allPixelArtItems.clear();
 
         // Get all preset image names from the atlas
         Array<String> presetNames = si.um.feri.coloring.util.AtlasHelper.getRegionNamesWithPrefix(
@@ -370,15 +372,15 @@ public class GalleryScreen extends ScreenAdapter {
                 fileName
             );
 
-            pixelArtItems.add(item);
+            allPixelArtItems.add(item);
 
             Gdx.app.log(TAG, "Added item: " + displayName + " (" + regionName + ")");
         }
 
         // Sort by display name for consistent ordering
-        pixelArtItems.sort((a, b) -> a.getDisplayName().compareTo(b.getDisplayName()));
+        allPixelArtItems.sort((a, b) -> a.getDisplayName().compareTo(b.getDisplayName()));
 
-        Gdx.app.log(TAG, "Initialized " + pixelArtItems.size + " pixel art items");
+        Gdx.app.log(TAG, "Initialized " + allPixelArtItems.size + " pixel art items");
     }
 
     /**
@@ -393,7 +395,7 @@ public class GalleryScreen extends ScreenAdapter {
         int failedCount = 0;
         Array<PixelArtItem> startedItems = new Array<>();
 
-        for (PixelArtItem item : pixelArtItems) {
+        for (PixelArtItem item : allPixelArtItems) {
             try {
                 // Skip if already loaded
                 if (item.isLoaded()) {
@@ -424,6 +426,8 @@ public class GalleryScreen extends ScreenAdapter {
                 // Only include items that have been started (progress > 0%)
                 if (item.getCompletionPercentage() > 0f) {
                     startedItems.add(item);
+                    // Track initial progress
+                    lastKnownProgress.put(item.getId(), item.getCompletionPercentage());
                 }
 
             } catch (Exception e) {
@@ -443,7 +447,115 @@ public class GalleryScreen extends ScreenAdapter {
         Gdx.app.log(TAG, "  Started (shown in Gallery): " + pixelArtItems.size);
     }
 
+    /**
+     * Refresh progress for already-loaded items (called on subsequent show() calls)
+     * Also checks for newly started items and adds them to the gallery
+     */
+    private void refreshPixelArtProgress() {
+        Gdx.app.log(TAG, "=== Refreshing Progress (Checking Updates & New Items) ===");
+
+        int refreshedCount = 0;
+        int unchangedCount = 0;
+        int newItemsCount = 0;
+
+        // STEP 1: Check existing items for progress updates
+        for (PixelArtItem item : pixelArtItems) {
+            if (!item.isLoaded()) continue;
+
+            // Reload progress from disk
+            ProgressManager.INSTANCE.loadProgress(item);
+
+            Float oldProgress = lastKnownProgress.get(item.getId());
+            float currentProgress = item.getCompletionPercentage();
+
+            // Check if progress changed
+            if (oldProgress == null || Math.abs(currentProgress - oldProgress) > 0.001f) {
+                Gdx.app.log(TAG, "↻ CHANGED: " + item.getDisplayName() +
+                    " (" + (oldProgress != null ? String.format("%.1f", oldProgress * 100) : "0") +
+                    "% → " + String.format("%.1f", currentProgress * 100) + "%)");
+
+                // Invalidate cached preview texture
+                Texture oldTexture = previewTextureCache.get(item.getId());
+                if (oldTexture != null) {
+                    oldTexture.dispose();
+                    previewTextureCache.remove(item.getId());
+                }
+
+                // Update progress tracking
+                lastKnownProgress.put(item.getId(), currentProgress);
+                refreshedCount++;
+            } else {
+                unchangedCount++;
+            }
+        }
+
+        // STEP 2: Check ALL items for newly started ones
+        Array<PixelArtItem> newlyStartedItems = new Array<>();
+
+        for (PixelArtItem item : allPixelArtItems) {
+            // Skip if already in gallery
+            if (pixelArtItems.contains(item, true)) {
+                continue;
+            }
+
+            // Load or reload progress
+            if (!item.isLoaded()) {
+                try {
+                    item.setPixelArtData(PixelArtLoader.loadPixelArtData(item.getFileName()));
+                    item.setPaletteColors(PixelArtLoader.loadPaletteColors(item.getFileName()));
+                } catch (Exception e) {
+                    Gdx.app.error(TAG, "Error loading " + item.getDisplayName() + ": " + e.getMessage());
+                    continue;
+                }
+            }
+
+            ProgressManager.INSTANCE.loadProgress(item);
+
+            // If item was just started (progress > 0%), add it to gallery
+            if (item.getCompletionPercentage() > 0f) {
+                Gdx.app.log(TAG, "★ NEW: " + item.getDisplayName() +
+                    " (" + String.format("%.1f", item.getCompletionPercentage() * 100) + "%) - adding to gallery");
+
+                newlyStartedItems.add(item);
+                lastKnownProgress.put(item.getId(), item.getCompletionPercentage());
+                newItemsCount++;
+            }
+        }
+
+        // Add newly started items to gallery
+        if (newlyStartedItems.size > 0) {
+            pixelArtItems.addAll(newlyStartedItems);
+            // Re-sort to maintain consistent ordering
+            pixelArtItems.sort((a, b) -> a.getDisplayName().compareTo(b.getDisplayName()));
+        }
+
+        Gdx.app.log(TAG, "=== Progress Refresh Complete ===");
+        Gdx.app.log(TAG, "  Changed (regenerated): " + refreshedCount);
+        Gdx.app.log(TAG, "  Unchanged (cached): " + unchangedCount);
+        Gdx.app.log(TAG, "  New items added: " + newItemsCount);
+        Gdx.app.log(TAG, "  Total in gallery: " + pixelArtItems.size);
+    }
+
     // ==================== PREVIEW GENERATION ====================
+
+    /**
+     * Get cached preview texture or generate a new one if needed
+     */
+    private Texture getOrGeneratePreviewTexture(PixelArtItem item, int maxSize) {
+        // Check cache first
+        Texture cachedTexture = previewTextureCache.get(item.getId());
+        if (cachedTexture != null) {
+            return cachedTexture;
+        }
+
+        // Generate new texture
+        Texture newTexture = generatePreviewTexture(item, maxSize);
+        if (newTexture != null) {
+            previewTextureCache.put(item.getId(), newTexture);
+        }
+
+        return newTexture;
+    }
 
     /**
      * Generate a texture showing the pixel art preview with user progress

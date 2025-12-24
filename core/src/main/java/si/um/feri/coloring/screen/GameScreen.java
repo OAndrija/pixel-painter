@@ -1,6 +1,7 @@
 package si.um.feri.coloring.screen;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputMultiplexer;
 import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.assets.AssetManager;
@@ -15,6 +16,7 @@ import com.badlogic.gdx.input.GestureDetector;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.ImageButton;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
@@ -59,11 +61,12 @@ public class GameScreen extends ScreenAdapter {
 
     private Stage gameplayStage;
     private Stage hudStage;
-    private TextureRegion whitePixelRegion;  // CHANGED: Texture -> TextureRegion
+    private TextureRegion whitePixelRegion;
 
     private BitmapFont font16;
     private BitmapFont font32;
     private BitmapFont font48;
+    private BitmapFont font64;
     private TextureAtlas gameplayAtlas;
 
     private Color selectedColor = Color.WHITE;
@@ -104,6 +107,9 @@ public class GameScreen extends ScreenAdapter {
     public void show() {
         Gdx.app.log(TAG, "Showing GameScreen for: " + pixelArtItem.getDisplayName());
 
+        // Enable catching the Android back button
+        Gdx.input.setCatchKey(Input.Keys.BACK, true);
+
         gameplayViewport = new ScreenViewport();
         hudViewport = new ScreenViewport();
 
@@ -113,11 +119,11 @@ public class GameScreen extends ScreenAdapter {
         font16 = assetManager.get(AssetDescriptors.FONT16);
         font32 = assetManager.get(AssetDescriptors.FONT32);
         font48 = assetManager.get(AssetDescriptors.FONT48);
+        font64 = assetManager.get(AssetDescriptors.FONT64);
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
 
         createBorderTexture();
 
-        // CHANGED: Load from atlas instead of creating texture
         whitePixelRegion = gameplayAtlas.findRegion(RegionNames.CELL_PIXEL_WHITE);
         if (whitePixelRegion == null) {
             Gdx.app.error(TAG, "CELL_PIXEL_WHITE not found in atlas, creating fallback");
@@ -151,7 +157,7 @@ public class GameScreen extends ScreenAdapter {
             this,
             gameplayViewport,
             hudViewport,
-            null, // Will be set after HUD creation
+            null,
             gameCells,
             pixelArtItem,
             rows,
@@ -177,6 +183,19 @@ public class GameScreen extends ScreenAdapter {
 
         // Set up input processing
         setupInput();
+
+        // Add Android BACK button listener to gameplay stage
+        gameplayStage.addListener(new InputListener() {
+            @Override
+            public boolean keyDown(InputEvent event, int keycode) {
+                if (keycode == Input.Keys.BACK) {
+                    Gdx.app.log(TAG, "Android BACK pressed - saving and returning to gallery");
+                    handleBackButton();
+                    return true;
+                }
+                return false;
+            }
+        });
     }
 
     private float calculateInitialZoom(float screenFitCellSize) {
@@ -206,7 +225,6 @@ public class GameScreen extends ScreenAdapter {
         pixmap.dispose();
     }
 
-    // CHANGED: Renamed and only used as fallback
     private void createWhitePixelTextureFallback() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pixmap.setColor(Color.WHITE);
@@ -276,8 +294,6 @@ public class GameScreen extends ScreenAdapter {
         grid.defaults().size(cellSize);
         grid.setFillParent(true);
 
-        BitmapFont chosenFont = font16;
-
         int[][] pixelData = pixelArtItem.getPixelArtData().pixelData;
         Color[] paletteColors = pixelArtItem.getPaletteColors();
         Integer[][] userProgress = pixelArtItem.getUserProgress();
@@ -287,7 +303,7 @@ public class GameScreen extends ScreenAdapter {
                 final int finalRow = row;
                 final int finalCol = column;
 
-                final Cell cell = new Cell(this, chosenFont, false);
+                final Cell cell = new Cell(this, font16, font32, false);
                 cell.setSize(cellSize, cellSize);
 
                 int colorId = pixelData[row][column];
@@ -328,17 +344,15 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void createHud() {
-        // Create the color palette HUD
-        // CHANGED: Pass TextureRegion instead of Texture
         gameScreenHudController = new GameScreenHudController(
             this,
             hudViewport,
             whitePixelRegion,
             font48,
+            font64,
             pixelArtItem
         );
 
-        // Set up color selection callback
         gameScreenHudController.setColorSelectionListener(new GameScreenHudController.ColorSelectionListener() {
             @Override
             public void onColorSelected(Color color, int colorId) {
@@ -347,11 +361,9 @@ public class GameScreen extends ScreenAdapter {
             }
         });
 
-        // Create and add HUD to stage
         Actor hudActor = gameScreenHudController.createHud();
         hudStage.addActor(hudActor);
 
-        // Update gesture controller with scroll pane reference
         gestureController = new GameScreenGestureController(
             this,
             gameplayViewport,
@@ -434,7 +446,6 @@ public class GameScreen extends ScreenAdapter {
 
         drawCellBorders();
 
-        // Update HUD
         if (gameScreenHudController != null) {
             gameScreenHudController.update(delta);
         }
@@ -456,13 +467,11 @@ public class GameScreen extends ScreenAdapter {
         float camBottom = camera.position.y - camHalfHeight;
         float camTop = camera.position.y + camHalfHeight;
 
-        // Clear reusable collections (no allocations)
         visibleCells.clear();
         cellsByColor.clear();
 
         float currentZoom = gestureController.getCurrentZoom();
 
-        // First pass: collect visible cells and group by color
         for (int i = 0, n = gameCells.size(); i < n; i++) {
             Cell cell = gameCells.get(i);
             float x = cell.getX();
@@ -470,7 +479,6 @@ public class GameScreen extends ScreenAdapter {
             float width = cell.getWidth();
             float height = cell.getHeight();
 
-            // Frustum culling
             if (x + width < camLeft || x > camRight ||
                 y + height < camBottom || y > camTop) {
                 continue;
@@ -478,12 +486,10 @@ public class GameScreen extends ScreenAdapter {
 
             visibleCells.add(cell);
 
-            // Group by color
             Color cellColor = cell.getDisplayColor(currentZoom, selectedColorId);
             Array<Cell> colorGroup = cellsByColor.get(cellColor);
 
             if (colorGroup == null) {
-                // Reuse array from pool or create new one
                 if (cellArrayPool.size > 0) {
                     colorGroup = cellArrayPool.pop();
                     colorGroup.clear();
@@ -496,7 +502,6 @@ public class GameScreen extends ScreenAdapter {
             colorGroup.add(cell);
         }
 
-        // Second pass: draw cells grouped by color (minimizes setColor calls)
         game.getBatch().setProjectionMatrix(gameplayStage.getCamera().combined);
         game.getBatch().begin();
 
@@ -504,18 +509,15 @@ public class GameScreen extends ScreenAdapter {
             Color color = entry.key;
             Array<Cell> cells = entry.value;
 
-            // Only one setColor() per color group
             game.getBatch().setColor(color);
 
             for (int i = 0, n = cells.size; i < n; i++) {
                 Cell cell = cells.get(i);
-                // CHANGED: Draw TextureRegion instead of Texture
                 game.getBatch().draw(whitePixelRegion,
                     cell.getX(), cell.getY(),
                     cell.getWidth(), cell.getHeight());
             }
 
-            // Return array to pool for reuse
             cellArrayPool.add(cells);
         }
 
@@ -525,6 +527,8 @@ public class GameScreen extends ScreenAdapter {
 
     @Override
     public void hide() {
+        Gdx.app.log(TAG, "Screen hidden - disabling back button catch");
+        Gdx.input.setCatchKey(Input.Keys.BACK, false);
         dispose();
     }
 
@@ -539,7 +543,6 @@ public class GameScreen extends ScreenAdapter {
         if (borderTexture != null) {
             borderTexture.dispose();
         }
-        // REMOVED: No longer disposing whitePixelTexture (managed by atlas)
     }
 
     // Public API for gesture controller
@@ -571,7 +574,6 @@ public class GameScreen extends ScreenAdapter {
         this.showBorders = showBorders;
     }
 
-    // CHANGED: Return TextureRegion instead of Texture
     public TextureRegion getWhitePixelRegion() {
         return whitePixelRegion;
     }

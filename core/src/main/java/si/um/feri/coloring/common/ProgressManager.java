@@ -36,6 +36,9 @@ public class ProgressManager {
         public boolean isCompleted;
         public float completionPercentage;
 
+        // Optional field for backward compatibility - will be ignored if not present
+        public Long lastModified;
+
         public PixelArtProgress() {}
 
         public PixelArtProgress(String id, Integer[][] userProgress, boolean isCompleted, float completionPercentage) {
@@ -68,6 +71,7 @@ public class ProgressManager {
             Json json = new Json();
             json.setOutputType(JsonWriter.OutputType.json);
             json.setUsePrototypes(false);
+            json.setIgnoreUnknownFields(true); // Ignore fields we don't recognize
 
             FileHandle file = Gdx.files.local(fileName);
             String jsonString = json.prettyPrint(progress);
@@ -100,6 +104,8 @@ public class ProgressManager {
             }
 
             Json json = new Json();
+            json.setIgnoreUnknownFields(true); // KEY FIX: Ignore unknown fields like 'lastModified'
+
             PixelArtProgress progress = json.fromJson(PixelArtProgress.class, file.readString());
 
             if (progress != null) {
@@ -112,6 +118,19 @@ public class ProgressManager {
 
         } catch (Exception e) {
             Gdx.app.error(TAG, "Error loading progress for " + item.getId() + ": " + e.getMessage(), e);
+
+            // Try to recover by deleting corrupted progress file
+            try {
+                String fileName = PROGRESS_DIR + item.getId() + ".json";
+                FileHandle file = Gdx.files.local(fileName);
+                if (file.exists()) {
+                    Gdx.app.log(TAG, "Attempting to delete corrupted progress file for: " + item.getId());
+                    file.delete();
+                    Gdx.app.log(TAG, "Corrupted progress file deleted - item will appear as new");
+                }
+            } catch (Exception deleteError) {
+                Gdx.app.error(TAG, "Failed to delete corrupted progress file: " + deleteError.getMessage());
+            }
         }
     }
 
@@ -156,13 +175,16 @@ public class ProgressManager {
                 for (FileHandle file : dir.list(".json")) {
                     try {
                         Json json = new Json();
+                        json.setIgnoreUnknownFields(true); // Ignore unknown fields
+
                         PixelArtProgress progress = json.fromJson(PixelArtProgress.class, file.readString());
 
                         if (progress != null && progress.id != null) {
                             progressMap.put(progress.id, progress.completionPercentage);
                         }
                     } catch (Exception e) {
-                        Gdx.app.error(TAG, "Error reading progress file: " + file.name(), e);
+                        Gdx.app.error(TAG, "Error reading progress file: " + file.name() + " - " + e.getMessage());
+                        // Continue with other files even if one fails
                     }
                 }
             }
@@ -188,6 +210,60 @@ public class ProgressManager {
             }
         } catch (Exception e) {
             Gdx.app.error(TAG, "Error clearing all progress: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Migrate old progress files by reloading and resaving them
+     * Call this once on app startup to fix any compatibility issues
+     */
+    public void migrateOldProgressFiles() {
+        try {
+            FileHandle dir = Gdx.files.local(PROGRESS_DIR);
+
+            if (!dir.exists() || !dir.isDirectory()) {
+                return;
+            }
+
+            int migratedCount = 0;
+            int failedCount = 0;
+
+            for (FileHandle file : dir.list(".json")) {
+                try {
+                    // Try to read with lenient parsing
+                    Json json = new Json();
+                    json.setIgnoreUnknownFields(true);
+
+                    PixelArtProgress progress = json.fromJson(PixelArtProgress.class, file.readString());
+
+                    if (progress != null && progress.id != null) {
+                        // Resave in new format (without lastModified)
+                        Json saveJson = new Json();
+                        saveJson.setOutputType(JsonWriter.OutputType.json);
+                        saveJson.setUsePrototypes(false);
+                        saveJson.setIgnoreUnknownFields(true);
+
+                        String jsonString = saveJson.prettyPrint(progress);
+                        file.writeString(jsonString, false);
+
+                        migratedCount++;
+                    }
+                } catch (Exception e) {
+                    Gdx.app.error(TAG, "Failed to migrate progress file: " + file.name() + " - " + e.getMessage());
+                    failedCount++;
+                }
+            }
+
+            if (migratedCount > 0) {
+                Gdx.app.log(TAG, "Migrated " + migratedCount + " progress files to new format");
+            }
+
+            if (failedCount > 0) {
+                Gdx.app.log(TAG, "Failed to migrate " + failedCount + " progress files (consider deleting manually)");
+            }
+
+        } catch (Exception e) {
+            Gdx.app.error(TAG, "Error during progress file migration: " + e.getMessage(), e);
         }
     }
 }
