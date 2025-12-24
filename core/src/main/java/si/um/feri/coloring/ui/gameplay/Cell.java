@@ -1,10 +1,10 @@
 package si.um.feri.coloring.ui.gameplay;
 
 import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import si.um.feri.coloring.screen.GameScreen;
@@ -63,8 +63,8 @@ public class Cell extends Actor {
     }
 
     private void drawHudCell(Batch batch, float parentAlpha) {
-        // Draw background for HUD cell
-        Texture whitePixel = gameScreen.getWhitePixelTexture();
+        // CHANGED: Get TextureRegion instead of Texture
+        TextureRegion whitePixel = gameScreen.getWhitePixelRegion();
         Color cellColor = getColor();
         batch.setColor(cellColor.r, cellColor.g, cellColor.b, cellColor.a * parentAlpha);
         batch.draw(whitePixel, getX(), getY(), getWidth(), getHeight());
@@ -137,7 +137,8 @@ public class Cell extends Actor {
 
         if (isHudCell && isSelected) {
             batch.setColor(textColor);
-            Texture whitePixel = gameScreen.getWhitePixelTexture();
+            // CHANGED: Get TextureRegion instead of Texture
+            TextureRegion whitePixel = gameScreen.getWhitePixelRegion();
             batch.draw(whitePixel, getX() + cachedTextX, getY() + cachedTextY - cachedTextLayout.height - 30,
                 cachedTextLayout.width, 10);
             batch.setColor(Color.WHITE);

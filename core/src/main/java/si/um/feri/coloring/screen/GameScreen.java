@@ -59,7 +59,7 @@ public class GameScreen extends ScreenAdapter {
 
     private Stage gameplayStage;
     private Stage hudStage;
-    private Texture whitePixelTexture;
+    private TextureRegion whitePixelRegion;  // CHANGED: Texture -> TextureRegion
 
     private BitmapFont font16;
     private BitmapFont font32;
@@ -116,7 +116,13 @@ public class GameScreen extends ScreenAdapter {
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
 
         createBorderTexture();
-        createWhitePixelTexture();
+
+        // CHANGED: Load from atlas instead of creating texture
+        whitePixelRegion = gameplayAtlas.findRegion(RegionNames.CELL_PIXEL_WHITE);
+        if (whitePixelRegion == null) {
+            Gdx.app.error(TAG, "CELL_PIXEL_WHITE not found in atlas, creating fallback");
+            createWhitePixelTextureFallback();
+        }
 
         // Get dimensions from pixel art data
         rows = pixelArtItem.getPixelArtData().height;
@@ -200,12 +206,14 @@ public class GameScreen extends ScreenAdapter {
         pixmap.dispose();
     }
 
-    private void createWhitePixelTexture() {
+    // CHANGED: Renamed and only used as fallback
+    private void createWhitePixelTextureFallback() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pixmap.setColor(Color.WHITE);
         pixmap.fill();
-        whitePixelTexture = new Texture(pixmap);
+        Texture fallbackTexture = new Texture(pixmap);
         pixmap.dispose();
+        whitePixelRegion = new TextureRegion(fallbackTexture);
     }
 
     private void setupInput() {
@@ -321,10 +329,11 @@ public class GameScreen extends ScreenAdapter {
 
     private void createHud() {
         // Create the color palette HUD
+        // CHANGED: Pass TextureRegion instead of Texture
         gameScreenHudController = new GameScreenHudController(
             this,
             hudViewport,
-            whitePixelTexture,
+            whitePixelRegion,
             font48,
             pixelArtItem
         );
@@ -500,7 +509,8 @@ public class GameScreen extends ScreenAdapter {
 
             for (int i = 0, n = cells.size; i < n; i++) {
                 Cell cell = cells.get(i);
-                game.getBatch().draw(whitePixelTexture,
+                // CHANGED: Draw TextureRegion instead of Texture
+                game.getBatch().draw(whitePixelRegion,
                     cell.getX(), cell.getY(),
                     cell.getWidth(), cell.getHeight());
             }
@@ -529,9 +539,7 @@ public class GameScreen extends ScreenAdapter {
         if (borderTexture != null) {
             borderTexture.dispose();
         }
-        if (whitePixelTexture != null) {
-            whitePixelTexture.dispose();
-        }
+        // REMOVED: No longer disposing whitePixelTexture (managed by atlas)
     }
 
     // Public API for gesture controller
@@ -563,8 +571,9 @@ public class GameScreen extends ScreenAdapter {
         this.showBorders = showBorders;
     }
 
-    public Texture getWhitePixelTexture() {
-        return whitePixelTexture;
+    // CHANGED: Return TextureRegion instead of Texture
+    public TextureRegion getWhitePixelRegion() {
+        return whitePixelRegion;
     }
 
     public boolean isPanning() {

@@ -46,7 +46,7 @@ public class GameScreenHudController {
 
     private final GameScreen gameScreen;
     private final Viewport hudViewport;
-    private final Texture whitePixelTexture;
+    private final TextureRegion whitePixelTexture;
     private final BitmapFont font;
     private final PixelArtItem pixelArtItem;
 
@@ -69,7 +69,7 @@ public class GameScreenHudController {
     public GameScreenHudController(
         GameScreen gameScreen,
         Viewport hudViewport,
-        Texture whitePixelTexture,
+        TextureRegion whitePixelTexture,
         BitmapFont font,
         PixelArtItem pixelArtItem) {
         this.gameScreen = gameScreen;
