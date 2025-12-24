@@ -29,9 +29,12 @@ public class Cell extends Actor {
     private String cachedColorIdString = "";
 
     // Cache for display color to avoid recalculation every frame
-    private Color cachedDisplayColor = new Color(Color.WHITE);
+    private final Color cachedDisplayColor = new Color(Color.WHITE);
     private float lastZoomForCache = -1f;
     private int lastSelectedColorIdForCache = -1;
+
+    // OPTIMIZATION: Reusable color for interpolation (no allocations)
+    private final Color tempInterpolatedColor = new Color();
 
     public Cell(GameScreen gameScreen, BitmapFont font, boolean isHudCell) {
         this.gameScreen = gameScreen;
@@ -74,6 +77,7 @@ public class Cell extends Actor {
     /**
      * Get the display color for this cell (called by GameScreen for batched rendering)
      * Only used for gameplay cells, not HUD cells
+     * OPTIMIZATION: Returns the internal cached color - do not modify!
      */
     public Color getDisplayColor(float currentZoom, int selectedColorId) {
         // Check if cache is valid
@@ -92,7 +96,8 @@ public class Cell extends Actor {
 
         Color displayColor;
         if (state == CellState.EMPTY && grayscaleBackground != null && !isHudCell) {
-            displayColor = getInterpolatedBackgroundColor(currentZoom);
+            // OPTIMIZATION: Use reusable color object instead of creating new one
+            displayColor = getInterpolatedBackgroundColor(currentZoom, tempInterpolatedColor);
         } else {
             displayColor = batchColor;
         }
@@ -112,13 +117,8 @@ public class Cell extends Actor {
     }
 
     private void drawCellNumber(Batch batch) {
-        String currentColorIdString = String.valueOf(colorId);
         if (!isHudCell && gameScreen.getCurrentZoom() > 1.2f) {
             return; // Don't draw numbers when zoomed out
-        }
-        if (!currentColorIdString.equals(cachedColorIdString)) {
-            textLayoutDirty = true;
-            cachedColorIdString = currentColorIdString;
         }
 
         if (textLayoutDirty || cachedTextLayout == null) {
@@ -128,7 +128,7 @@ public class Cell extends Actor {
         float scale = isHudCell && isSelected ? 1.8f : 1.0f;
         font.getData().setScale(scale);
 
-        // FIXED: Use contrasting color only for HUD cells, black for game cells
+        // Use contrasting color only for HUD cells, black for game cells
         Color textColor = isHudCell ? getContrastingTextColor() : Color.BLACK;
         font.setColor(textColor);
 
@@ -136,9 +136,8 @@ public class Cell extends Actor {
         font.draw(batch, cachedTextLayout, getX() + cachedTextX, getY() + cachedTextY);
 
         if (isHudCell && isSelected) {
-            batch.setColor(textColor); // Use same contrasting color for underline
+            batch.setColor(textColor);
             Texture whitePixel = gameScreen.getWhitePixelTexture();
-            // Also use relative positioning for the underline
             batch.draw(whitePixel, getX() + cachedTextX, getY() + cachedTextY - cachedTextLayout.height - 30,
                 cachedTextLayout.width, 10);
             batch.setColor(Color.WHITE);
@@ -148,15 +147,8 @@ public class Cell extends Actor {
     }
 
     private Color getContrastingTextColor() {
-        // Get the background color to check
         Color bgColor = getColor();
-
-        // Calculate relative luminance (perceived brightness)
-        // Using the standard formula for relative luminance
         float luminance = 0.299f * bgColor.r + 0.587f * bgColor.g + 0.114f * bgColor.b;
-
-        // If background is dark (luminance < 0.5), use white text
-        // If background is light (luminance >= 0.5), use black text
         return luminance < 0.5f ? Color.WHITE : Color.BLACK;
     }
 
@@ -166,7 +158,6 @@ public class Cell extends Actor {
         }
 
         cachedTextLayout.setText(font, cachedColorIdString);
-        // FIXED: Calculate relative offsets, not absolute coordinates
         cachedTextX = (getWidth() - cachedTextLayout.width) / 2;
         cachedTextY = (getHeight() + cachedTextLayout.height) / 2;
         textLayoutDirty = false;
@@ -210,14 +201,19 @@ public class Cell extends Actor {
             cellY > camTop);
     }
 
-    private Color getInterpolatedBackgroundColor(float currentZoom) {
+    /**
+     * OPTIMIZATION: Uses provided Color object to avoid allocations
+     * @param currentZoom current zoom level
+     * @param resultColor color object to store result in
+     * @return the resultColor with interpolated values
+     */
+    private Color getInterpolatedBackgroundColor(float currentZoom, Color resultColor) {
         if (grayscaleBackground == null) {
             return Color.WHITE;
         }
 
-        float ZOOM_MIN = 0.3f;
-        float ZOOM_MAX = 1.5f;
         float WHITE_THRESHOLD = 0.6f;
+        float ZOOM_MAX = 1.5f;
 
         float interpolationFactor;
 
@@ -233,7 +229,9 @@ public class Cell extends Actor {
         float g = MathUtils.lerp(1f, grayscaleBackground.g, interpolationFactor);
         float b = MathUtils.lerp(1f, grayscaleBackground.b, interpolationFactor);
 
-        return new Color(r, g, b, 1f);
+        // OPTIMIZATION: Reuse provided color object instead of creating new one
+        resultColor.set(r, g, b, 1f);
+        return resultColor;
     }
 
     public void fill(Color color, int colorId) {

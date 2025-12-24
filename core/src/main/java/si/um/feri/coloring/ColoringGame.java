@@ -92,21 +92,6 @@ public class ColoringGame extends Game {
             Gdx.app.log(TAG, "Images Completed: " + GameManager.INSTANCE.getImagesCompleted());
             Gdx.app.log(TAG, "Custom Images Completed: " + GameManager.INSTANCE.getCustomImagesCompleted());
 
-            // FOR TESTING: Increment some values to see changes
-            Gdx.app.log(TAG, "=== Testing: Incrementing values ===");
-            GameManager.INSTANCE.incrementPixelsColored();
-            GameManager.INSTANCE.incrementPixelsColored();
-            GameManager.INSTANCE.incrementPixelsColored();
-            GameManager.INSTANCE.incrementTimeSpentColoring();
-            GameManager.INSTANCE.incrementImagesCompleted();
-            GameManager.INSTANCE.incrementCustomImagesCompleted();
-            GameManager.INSTANCE.saveProgress();
-
-            Gdx.app.log(TAG, "After increment - Pixels: " + GameManager.INSTANCE.getPixelsColored());
-            Gdx.app.log(TAG, "After increment - Time: " + GameManager.INSTANCE.getTimeSpentColoring());
-            Gdx.app.log(TAG, "After increment - Images: " + GameManager.INSTANCE.getImagesCompleted());
-            Gdx.app.log(TAG, "Progress saved");
-
             // TEST PIXEL ART GENERATION
             testPixelArtGeneration();
 
@@ -269,17 +254,9 @@ public class ColoringGame extends Game {
 
         if (screen != null) screen.hide();
 
-        // Save progress before disposing
         Gdx.app.log(TAG, "Saving final progress before exit...");
         GameManager.INSTANCE.saveProgress();
         Gdx.app.log(TAG, "Final progress saved");
-
-        // Log final state
-        Gdx.app.log(TAG, "=== Final GameManager state ===");
-        Gdx.app.log(TAG, "Pixels Colored: " + GameManager.INSTANCE.getPixelsColored());
-        Gdx.app.log(TAG, "Time Coloring: " + GameManager.INSTANCE.getTimeSpentColoring() + " seconds");
-        Gdx.app.log(TAG, "Images Completed: " + GameManager.INSTANCE.getImagesCompleted());
-        Gdx.app.log(TAG, "Custom Images Completed: " + GameManager.INSTANCE.getCustomImagesCompleted());
 
         assetManager.dispose();
         batch.dispose();

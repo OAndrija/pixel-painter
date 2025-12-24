@@ -20,6 +20,8 @@ import com.badlogic.gdx.scenes.scene2d.ui.ImageButton;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
+import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.ObjectMap;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
@@ -82,6 +84,10 @@ public class GameScreen extends ScreenAdapter {
 
     private GameScreenGestureController gestureController;
     private GameScreenHudController gameScreenHudController;
+
+    private final Array<Cell> visibleCells = new Array<>(false, 256);
+    private final ObjectMap<Color, Array<Cell>> cellsByColor = new ObjectMap<>();
+    private final Array<Array<Cell>> cellArrayPool = new Array<>();
 
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
@@ -247,7 +253,9 @@ public class GameScreen extends ScreenAdapter {
 
         // Navigate based on completion percentage
         if (pixelArtItem.getCompletionPercentage() > 0f) {
-            Gdx.app.log(TAG, "Returning to Gallery (progress: " + pixelArtItem.getCompletionPercentage() + "%)");
+            if (Gdx.app.getLogLevel() >= Gdx.app.LOG_DEBUG) {
+                Gdx.app.log(TAG, "Returning to Gallery (progress: " + pixelArtItem.getCompletionPercentage() + "%)");
+            }
             game.setScreen(game.getGalleryScreen());
         } else {
             Gdx.app.log(TAG, "Returning to Library (no progress made)");
@@ -439,23 +447,66 @@ public class GameScreen extends ScreenAdapter {
         float camBottom = camera.position.y - camHalfHeight;
         float camTop = camera.position.y + camHalfHeight;
 
-        game.getBatch().setProjectionMatrix(gameplayStage.getCamera().combined);
-        game.getBatch().begin();
+        // Clear reusable collections (no allocations)
+        visibleCells.clear();
+        cellsByColor.clear();
 
-        for (Cell cell : gameCells) {
+        float currentZoom = gestureController.getCurrentZoom();
+
+        // First pass: collect visible cells and group by color
+        for (int i = 0, n = gameCells.size(); i < n; i++) {
+            Cell cell = gameCells.get(i);
             float x = cell.getX();
             float y = cell.getY();
             float width = cell.getWidth();
             float height = cell.getHeight();
 
+            // Frustum culling
             if (x + width < camLeft || x > camRight ||
                 y + height < camBottom || y > camTop) {
                 continue;
             }
 
-            Color cellColor = cell.getDisplayColor(gestureController.getCurrentZoom(), selectedColorId);
-            game.getBatch().setColor(cellColor);
-            game.getBatch().draw(whitePixelTexture, x, y, width, height);
+            visibleCells.add(cell);
+
+            // Group by color
+            Color cellColor = cell.getDisplayColor(currentZoom, selectedColorId);
+            Array<Cell> colorGroup = cellsByColor.get(cellColor);
+
+            if (colorGroup == null) {
+                // Reuse array from pool or create new one
+                if (cellArrayPool.size > 0) {
+                    colorGroup = cellArrayPool.pop();
+                    colorGroup.clear();
+                } else {
+                    colorGroup = new Array<>(false, 64);
+                }
+                cellsByColor.put(cellColor, colorGroup);
+            }
+
+            colorGroup.add(cell);
+        }
+
+        // Second pass: draw cells grouped by color (minimizes setColor calls)
+        game.getBatch().setProjectionMatrix(gameplayStage.getCamera().combined);
+        game.getBatch().begin();
+
+        for (ObjectMap.Entry<Color, Array<Cell>> entry : cellsByColor) {
+            Color color = entry.key;
+            Array<Cell> cells = entry.value;
+
+            // Only one setColor() per color group
+            game.getBatch().setColor(color);
+
+            for (int i = 0, n = cells.size; i < n; i++) {
+                Cell cell = cells.get(i);
+                game.getBatch().draw(whitePixelTexture,
+                    cell.getX(), cell.getY(),
+                    cell.getWidth(), cell.getHeight());
+            }
+
+            // Return array to pool for reuse
+            cellArrayPool.add(cells);
         }
 
         game.getBatch().setColor(Color.WHITE);
