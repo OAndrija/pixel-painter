@@ -10,7 +10,6 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import si.um.feri.coloring.assets.AssetDescriptors;
-import si.um.feri.coloring.assets.RegionNames;
 import si.um.feri.coloring.common.GameManager;
 import si.um.feri.coloring.screen.*;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
@@ -28,7 +27,6 @@ public class ColoringGame extends Game {
     private static final String TAG = ColoringGame.class.getSimpleName();
 
     private SpriteBatch batch;
-
     private Viewport viewport;
     private AssetManager assetManager;
     private Stage navStage;
@@ -38,9 +36,24 @@ public class ColoringGame extends Game {
     private GalleryScreen galleryScreen;
     private LibraryScreen libraryScreen;
     private ProfileScreen profileScreen;
-
     private SettingsScreen settingsScreen;
 
+    // Difficulty settings
+    private static class DifficultyLevel {
+        String name;
+        int numColors;
+        int pixelSize;
+
+        DifficultyLevel(String name, int numColors, int pixelSize) {
+            this.name = name;
+            this.numColors = numColors;
+            this.pixelSize = pixelSize;
+        }
+    }
+
+    private static final DifficultyLevel EASY = new DifficultyLevel("EASY", 10, 32);
+    private static final DifficultyLevel MEDIUM = new DifficultyLevel("MEDIUM", 20, 64);
+    private static final DifficultyLevel HARD = new DifficultyLevel("HARD", 30, 128);
 
     @Override
     public void create() {
@@ -92,7 +105,7 @@ public class ColoringGame extends Game {
             Gdx.app.log(TAG, "Images Completed: " + GameManager.INSTANCE.getImagesCompleted());
             Gdx.app.log(TAG, "Custom Images Completed: " + GameManager.INSTANCE.getCustomImagesCompleted());
 
-            // TEST PIXEL ART GENERATION
+            // TEST PIXEL ART GENERATION WITH DIFFICULTY LEVELS
             testPixelArtGeneration();
 
             setScreen(new IntroScreen(this));
@@ -105,20 +118,17 @@ public class ColoringGame extends Game {
     }
 
     /**
-     * Test pixel art generation with ALL preset images from the atlas
-     * Only generates pixel art JSON files if they don't already exist
+     * Test pixel art generation with randomly assigned difficulty levels
+     * Each image gets a consistent random difficulty based on its name hash:
+     * - EASY: 10 colors, 32px
+     * - MEDIUM: 20 colors, 64px
+     * - HARD: 30 colors, 128px
      */
     private void testPixelArtGeneration() {
-        Gdx.app.log(TAG, "=== Testing Pixel Art Generation (with caching) ===");
+        Gdx.app.log(TAG, "=== Testing Pixel Art Generation (with difficulty levels) ===");
 
         try {
-            // Get the GAMEPLAY atlas
             TextureAtlas gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
-
-            // Print all regions in the atlas for debugging
-//            AtlasHelper.printAllRegionNames(gameplayAtlas, "GAMEPLAY");
-
-            // Get all regions that match preset images
             Array<String> presetImageNames = AtlasHelper.getRegionNamesWithPrefix(
                 gameplayAtlas,
                 "image_preset_"
@@ -130,17 +140,19 @@ public class ColoringGame extends Game {
             int skippedCount = 0;
             int failedCount = 0;
 
-            // Process each image
+            // Process each image with appropriate difficulty
             for (String imageName : presetImageNames) {
                 try {
-                    // Generate output filename
+                    // Determine difficulty level for this image
+                    DifficultyLevel difficulty = getDifficultyForImage(imageName);
+
+                    // Generate output filename (original naming - no difficulty suffix)
                     String outputPath = "pixelart/" + imageName + ".json";
 
                     // Check if file already exists
                     if (Gdx.files.local(outputPath).exists()) {
-                        Gdx.app.log(TAG, "⊙ CACHED: " + imageName + " (already exists)");
+                        Gdx.app.log(TAG, "⊙ CACHED: " + imageName + " [" + difficulty.name + "]");
 
-                        // Verify the cached file is valid
                         try {
                             PixelArtGenerator.PixelArtData testData = PixelArtLoader.loadPixelArtData(outputPath);
                             if (testData != null) {
@@ -154,9 +166,10 @@ public class ColoringGame extends Game {
                         }
                     }
 
-                    Gdx.app.log(TAG, "Processing: " + imageName);
+                    Gdx.app.log(TAG, "Processing: " + imageName + " [" + difficulty.name +
+                        " - " + difficulty.numColors + " colors, " +
+                        difficulty.pixelSize + "px]");
 
-                    // Get the texture region from atlas
                     TextureAtlas.AtlasRegion region = gameplayAtlas.findRegion(imageName);
 
                     if (region == null) {
@@ -165,7 +178,6 @@ public class ColoringGame extends Game {
                         continue;
                     }
 
-                    // Convert TextureRegion to Pixmap
                     Pixmap pixmap = getPixmapFromRegion(region);
 
                     if (pixmap == null) {
@@ -174,16 +186,21 @@ public class ColoringGame extends Game {
                         continue;
                     }
 
-                    // Process the image
-                    // Parameters: numColors=8, pixelSize=32
-                    PixelArtGenerator.processImage(pixmap, outputPath, 20, 64);
+                    // Process with difficulty-specific parameters
+                    PixelArtGenerator.processImage(
+                        pixmap,
+                        outputPath,
+                        difficulty.numColors,
+                        difficulty.pixelSize
+                    );
 
                     Gdx.app.log(TAG, "✓ SUCCESS: " + imageName + " -> " + outputPath);
 
-                    // Test loading it back immediately
+                    // Verify generated file
                     PixelArtGenerator.PixelArtData testData = PixelArtLoader.loadPixelArtData(outputPath);
                     if (testData != null) {
-                        Gdx.app.log(TAG, "  Verified! Size: " + testData.width + "x" + testData.height);
+                        Gdx.app.log(TAG, "  Verified! Size: " + testData.width + "x" +
+                            testData.height + ", Colors: " + difficulty.numColors);
                         processedCount++;
                     } else {
                         Gdx.app.error(TAG, "  Failed to verify generated file");
@@ -210,6 +227,27 @@ public class ColoringGame extends Game {
     }
 
     /**
+     * Assign difficulty randomly but consistently based on image name hash
+     * This ensures the same image always gets the same difficulty
+     */
+    private DifficultyLevel getDifficultyForImage(String imageName) {
+        // Use image name hash to generate consistent "random" difficulty
+        int hash = Math.abs(imageName.hashCode());
+        int difficultyIndex = hash % 3;
+
+        switch (difficultyIndex) {
+            case 0:
+                return EASY;
+            case 1:
+                return MEDIUM;
+            case 2:
+                return HARD;
+            default:
+                return MEDIUM;
+        }
+    }
+
+    /**
      * Extract Pixmap from TextureRegion
      */
     private Pixmap getPixmapFromRegion(TextureRegion region) {
@@ -222,7 +260,6 @@ public class ColoringGame extends Game {
 
             Pixmap fullPixmap = texture.getTextureData().consumePixmap();
 
-            // Extract the region
             Pixmap regionPixmap = new Pixmap(
                 region.getRegionWidth(),
                 region.getRegionHeight(),
@@ -292,7 +329,6 @@ public class ColoringGame extends Game {
     public GalleryScreen getGalleryScreen() { return galleryScreen; }
     public LibraryScreen getLibraryScreen() { return libraryScreen; }
     public ProfileScreen getProfileScreen() { return profileScreen; }
-
     public SettingsScreen getSettingsScreen() { return settingsScreen; }
     public BottomNavBar getNavBar() { return navBar; }
     public InputMultiplexer getMultiplexer() { return multiplexer; }

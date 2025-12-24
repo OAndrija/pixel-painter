@@ -22,7 +22,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
 
     // Zoom constants
     private static final float ZOOM_MIN = 0.3f;
-    private static final float ZOOM_MAX = 5f;
+    private float ZOOM_MAX; // Will be calculated dynamically
     private static final float MIN_PINCH_DISTANCE = 20f;
 
     // Pan constants
@@ -91,12 +91,24 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         this.worldPaddingSides = worldPaddingSides;
         this.worldPaddingBottom = worldPaddingBottom;
 
-        // Initialize camera targets
+        // Calculate initial zoom to fit width with padding
         OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+        float pictureWidth = columns * cellSize;
+        float totalWidth = pictureWidth * (1 + worldPaddingSides * 2);
+        float initialZoom = totalWidth / camera.viewportWidth;
+
+        // Max zoom is 10% more than initial (allows slight zoom in)
+        ZOOM_MAX = initialZoom * 1.1f;
+
+        // Initialize camera targets
         targetCameraX = camera.position.x;
         targetCameraY = camera.position.y;
-        targetZoom = camera.zoom;
-        currentZoom = camera.zoom;
+        targetZoom = initialZoom;
+        currentZoom = initialZoom;
+        initialPinchZoom = initialZoom;
+
+        // Apply initial zoom
+        camera.zoom = initialZoom;
     }
 
     public void update(float delta) {

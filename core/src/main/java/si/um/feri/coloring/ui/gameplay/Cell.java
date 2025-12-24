@@ -63,7 +63,7 @@ public class Cell extends Actor {
     }
 
     private void drawHudCell(Batch batch, float parentAlpha) {
-        // CHANGED: Get TextureRegion instead of Texture
+        // Draw background for HUD cell
         TextureRegion whitePixel = gameScreen.getWhitePixelRegion();
         Color cellColor = getColor();
         batch.setColor(cellColor.r, cellColor.g, cellColor.b, cellColor.a * parentAlpha);
@@ -132,15 +132,33 @@ public class Cell extends Actor {
         Color textColor = isHudCell ? getContrastingTextColor() : Color.BLACK;
         font.setColor(textColor);
 
-        // Draw text at cell position + cached offset
-        font.draw(batch, cachedTextLayout, getX() + cachedTextX, getY() + cachedTextY);
+        // Calculate text position (accounting for scale)
+        float textX, textY;
+        if (isHudCell && isSelected) {
+            // For scaled text, recalculate centering with scaled dimensions
+            float scaledWidth = cachedTextLayout.width * scale;
+            float scaledHeight = cachedTextLayout.height * scale;
+            textX = getX() + (getWidth() - scaledWidth) / 2;
+            textY = getY() + (getHeight() + scaledHeight) / 2;
+        } else {
+            // Use cached positions for unscaled text
+            textX = getX() + cachedTextX;
+            textY = getY() + cachedTextY;
+        }
 
+        // Draw text
+        font.draw(batch, cachedTextLayout, textX, textY);
+
+        // Draw underline for selected HUD cells
         if (isHudCell && isSelected) {
             batch.setColor(textColor);
-            // CHANGED: Get TextureRegion instead of Texture
             TextureRegion whitePixel = gameScreen.getWhitePixelRegion();
-            batch.draw(whitePixel, getX() + cachedTextX, getY() + cachedTextY - cachedTextLayout.height - 30,
-                cachedTextLayout.width, 10);
+
+            float scaledWidth = cachedTextLayout.width * scale;
+            float underlineHeight = 5f; // Increased from implicit small value
+            float underlineY = textY - cachedTextLayout.height * scale - 15; // Better positioning
+
+            batch.draw(whitePixel, textX, underlineY, scaledWidth, underlineHeight);
             batch.setColor(Color.WHITE);
         }
 
@@ -149,8 +167,13 @@ public class Cell extends Actor {
 
     private Color getContrastingTextColor() {
         Color bgColor = getColor();
-        float luminance = 0.299f * bgColor.r + 0.587f * bgColor.g + 0.114f * bgColor.b;
-        return luminance < 0.5f ? Color.WHITE : Color.BLACK;
+
+        // Simple perceived brightness formula
+        float brightness = (0.299f * bgColor.r + 0.587f * bgColor.g + 0.114f * bgColor.b);
+
+        // Lower threshold works better for warm colors like orange/brown
+        // If bright background, use black text. If dark background, use white text.
+        return brightness > 0.4f ? Color.BLACK : Color.WHITE;
     }
 
     private void updateTextLayout() {
