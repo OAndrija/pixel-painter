@@ -68,10 +68,13 @@ public class ProgressManager {
                 item.getCompletionPercentage()
             );
 
+            // Add current timestamp
+            progress.lastModified = System.currentTimeMillis();
+
             Json json = new Json();
             json.setOutputType(JsonWriter.OutputType.json);
             json.setUsePrototypes(false);
-            json.setIgnoreUnknownFields(true); // Ignore fields we don't recognize
+            json.setIgnoreUnknownFields(true);
 
             FileHandle file = Gdx.files.local(fileName);
             String jsonString = json.prettyPrint(progress);
@@ -82,6 +85,56 @@ public class ProgressManager {
 
         } catch (Exception e) {
             Gdx.app.error(TAG, "Error saving progress for " + item.getId() + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Get all saved progress with last modified timestamps
+     */
+    public Map<String, ProgressInfo> getAllProgressWithTimestamps() {
+        Map<String, ProgressInfo> progressMap = new HashMap<>();
+
+        try {
+            FileHandle dir = Gdx.files.local(PROGRESS_DIR);
+
+            if (dir.exists() && dir.isDirectory()) {
+                for (FileHandle file : dir.list(".json")) {
+                    try {
+                        Json json = new Json();
+                        json.setIgnoreUnknownFields(true);
+
+                        PixelArtProgress progress = json.fromJson(PixelArtProgress.class, file.readString());
+
+                        if (progress != null && progress.id != null) {
+                            long timestamp = progress.lastModified != null ?
+                                progress.lastModified :
+                                file.lastModified(); // Fallback to file system timestamp
+
+                            progressMap.put(progress.id,
+                                new ProgressInfo(progress.completionPercentage, timestamp));
+                        }
+                    } catch (Exception e) {
+                        Gdx.app.error(TAG, "Error reading progress file: " + file.name() + " - " + e.getMessage());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Gdx.app.error(TAG, "Error getting all progress: " + e.getMessage(), e);
+        }
+
+        return progressMap;
+    }
+
+    /**
+     * Helper class to hold progress info with timestamp
+     */
+    public static class ProgressInfo {
+        public final float completionPercentage;
+        public final long lastModified;
+
+        public ProgressInfo(float completionPercentage, long lastModified) {
+            this.completionPercentage = completionPercentage;
+            this.lastModified = lastModified;
         }
     }
 

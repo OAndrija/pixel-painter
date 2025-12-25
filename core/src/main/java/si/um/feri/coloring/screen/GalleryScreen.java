@@ -15,7 +15,6 @@ import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
-import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
@@ -31,7 +30,6 @@ import si.um.feri.coloring.model.PixelArtItem;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
 import si.um.feri.coloring.util.PixelArtDataCache;
 import si.um.feri.coloring.util.PixelArtGenerator;
-import si.um.feri.coloring.util.PixelArtLoader;
 
 import java.util.Map;
 
@@ -58,32 +56,30 @@ public class GalleryScreen extends ScreenAdapter {
 
     // ==================== TEXTURES ====================
     private Texture containerBackgroundTexture;
-    private ObjectMap<String, Texture> previewTextureCache;
-    private ObjectMap<String, Float> lastKnownProgress;
+    private final ObjectMap<String, Texture> previewTextureCache;
+    private final ObjectMap<String, Float> lastKnownProgress;
 
     // ==================== OTHER RESOURCES ====================
     private final ColoringGame game;
     private final Stage stage;
     private final AssetManager assetManager;
     private final TextureAtlas gameplayAtlas;
-    private final Skin skin;
 
     // Pixel art items
-    private Array<PixelArtItem> pixelArtItems;
-    private Array<PixelArtItem> allPixelArtItems;
+    private final Array<PixelArtItem> pixelArtItems;
+    private final Array<PixelArtItem> allPixelArtItems;
     private boolean pixelArtInitialized = false;
 
     // ==================== UI CACHING ====================
     private boolean uiBuilt = false;
-    private ObjectMap<String, Table> itemCellCache; // Cache item cells by ID
-    private ObjectMap<String, Label> statusLabelCache; // Cache status labels for updates
+    private final ObjectMap<String, Table> itemCellCache; // Cache item cells by ID
+    private final ObjectMap<String, Label> statusLabelCache; // Cache status labels for updates
 
     public GalleryScreen(ColoringGame game) {
         this.game = game;
         assetManager = game.getAssetManager();
         stage = new Stage(game.getViewport(), game.getBatch());
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
-        skin = assetManager.get(AssetDescriptors.SKIN);
 
         pixelArtItems = new Array<>();
         allPixelArtItems = new Array<>();
@@ -98,12 +94,12 @@ public class GalleryScreen extends ScreenAdapter {
     // ==================== TEXTURE CREATION ====================
 
     private void createTextures() {
-        containerBackgroundTexture = createSolidColorTexture(COLOR_WHITE);
+        containerBackgroundTexture = createSolidColorTexture();
     }
 
-    private Texture createSolidColorTexture(Color color) {
+    private Texture createSolidColorTexture() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pixmap.setColor(color);
+        pixmap.setColor(COLOR_WHITE);
         pixmap.fill();
         Texture texture = new Texture(pixmap);
         pixmap.dispose();
@@ -274,9 +270,19 @@ public class GalleryScreen extends ScreenAdapter {
         container.add(title).padTop(verticalUnit * SECTION_PAD).padBottom(verticalUnit * SECTION_PAD);
         container.row();
 
-        // Grid of pixel art items
-        Table gridTable = createGridTable(verticalUnit);
-        container.add(gridTable).fillX().padBottom(verticalUnit * SECTION_PAD);
+        // Check if empty
+        if (pixelArtItems.size == 0) {
+            BitmapFont emptyFont = assetManager.get(AssetDescriptors.FONT48);
+            Label.LabelStyle emptyStyle = new Label.LabelStyle(emptyFont, COLOR_TEXT_SECONDARY);
+            Label emptyLabel = new Label("No artworks in progress\nStart coloring from the Library!", emptyStyle);
+            emptyLabel.setAlignment(Align.center);
+
+            container.add(emptyLabel).padTop(verticalUnit * 8).padBottom(verticalUnit * 8);
+        } else {
+            // Grid of pixel art items
+            Table gridTable = createGridTable(verticalUnit);
+            container.add(gridTable).fillX().padBottom(verticalUnit * SECTION_PAD);
+        }
 
         return container;
     }
@@ -361,12 +367,7 @@ public class GalleryScreen extends ScreenAdapter {
         previewImage.setSize(PREVIEW_SIZE, PREVIEW_SIZE);
         cell.add(previewImage).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
 
-        // Rest of your existing code...
-        BitmapFont nameFont = assetManager.get(AssetDescriptors.FONT48);
-        Label.LabelStyle nameStyle = new Label.LabelStyle(nameFont, COLOR_TEXT_PRIMARY);
-        Label nameLabel = new Label(item.getDisplayName(), nameStyle);
-        nameLabel.setAlignment(Align.center);
-
+// Rest of your existing code...
         String status = getItemStatus(item);
         BitmapFont statusFont = assetManager.get(AssetDescriptors.FONT32);
         Label.LabelStyle statusStyle = new Label.LabelStyle(statusFont, COLOR_TEXT_SECONDARY);
@@ -375,7 +376,13 @@ public class GalleryScreen extends ScreenAdapter {
 
         statusLabelCache.put(item.getId(), statusLabel);
 
-        cell.add(nameLabel).padTop(5).row();
+
+// Add progress bar for items that are not completed
+        if (!item.isCompleted() && item.getCompletionPercentage() > 0) {
+            Table progressContainer = createProgressBar(item);
+            cell.add(progressContainer).padTop(5).row();
+        }
+
         cell.add(statusLabel).padTop(2);
 
         cell.addListener(new ClickListener() {
@@ -386,6 +393,45 @@ public class GalleryScreen extends ScreenAdapter {
         });
 
         return cell;
+    }
+
+    /**
+     * Create a visual progress bar for an item
+     */
+    private Table createProgressBar(PixelArtItem item) {
+        Table progressContainer = new Table();
+
+        float barWidth = PREVIEW_SIZE * 0.8f;
+        float barHeight = 8f;
+
+        // Background bar (gray)
+        Pixmap bgPixmap = new Pixmap((int)barWidth, (int)barHeight, Pixmap.Format.RGBA8888);
+        bgPixmap.setColor(0.85f, 0.85f, 0.85f, 1f);
+        bgPixmap.fill();
+        Texture bgTexture = new Texture(bgPixmap);
+        bgPixmap.dispose();
+
+        // Progress fill (green)
+        float fillWidth = Math.max(1, barWidth * item.getCompletionPercentage()); // At least 1px
+        Pixmap fillPixmap = new Pixmap((int)fillWidth, (int)barHeight, Pixmap.Format.RGBA8888);
+        fillPixmap.setColor(0.3f, 0.7f, 0.4f, 1f); // Nice green color
+        fillPixmap.fill();
+        Texture fillTexture = new Texture(fillPixmap);
+        fillPixmap.dispose();
+
+        // Stack background and fill
+        Image bgImage = new Image(bgTexture);
+        Image fillImage = new Image(fillTexture);
+
+        Table barContainer = new Table();
+        barContainer.add(bgImage).size(barWidth, barHeight);
+        barContainer.row();
+        barContainer.add(fillImage).size(fillWidth, barHeight).left().top();
+        barContainer.pack();
+
+        progressContainer.add(barContainer);
+
+        return progressContainer;
     }
 
     private void handleItemClick(PixelArtItem item) {
@@ -434,6 +480,7 @@ public class GalleryScreen extends ScreenAdapter {
     /**
      * Load all pixel art data - now uses shared cache!
      * Filter to ONLY show items with progress > 0% (started)
+     * Sort by last modified (most recent first)
      */
     private void loadAllPixelArt() {
         Gdx.app.log(TAG, "=== Loading Pixel Art (Gallery - Started) ===");
@@ -443,23 +490,23 @@ public class GalleryScreen extends ScreenAdapter {
         int failedCount = 0;
         Array<PixelArtItem> startedItems = new Array<>();
 
-        // Get progress map once
-        Map<String, Float> allProgress = ProgressManager.INSTANCE.getAllProgress();
+        // Get progress map with timestamps
+        Map<String, ProgressManager.ProgressInfo> allProgress =
+            ProgressManager.INSTANCE.getAllProgressWithTimestamps();
 
         for (PixelArtItem item : allPixelArtItems) {
             try {
-                // Skip items with no progress (optimization)
-                Float diskProgress = allProgress.get(item.getId());
-                if (diskProgress == null || diskProgress <= 0f) {
-                    continue; // Don't even load the data if not started
+                // Skip items with no progress
+                ProgressManager.ProgressInfo progressInfo = allProgress.get(item.getId());
+                if (progressInfo == null || progressInfo.completionPercentage <= 0f) {
+                    continue;
                 }
 
-                // Check if data is already loaded in the item
+                // Load data (same as before)
                 if (item.isLoaded()) {
-                    Gdx.app.log(TAG, "⊙ ALREADY LOADED: " + item.getDisplayName() + " (in PixelArtItem)");
+                    Gdx.app.log(TAG, "⊙ ALREADY LOADED: " + item.getDisplayName());
                     cachedCount++;
                 } else {
-                    // Use cache - this will either return cached data or load it
                     PixelArtGenerator.PixelArtData data = PixelArtDataCache.INSTANCE.getData(
                         item.getId(),
                         item.getFileName()
@@ -473,7 +520,6 @@ public class GalleryScreen extends ScreenAdapter {
                         item.setPixelArtData(data);
                         item.setPaletteColors(colors);
 
-                        // Check if it was a cache hit or new load
                         if (PixelArtDataCache.INSTANCE.isCached(item.getId())) {
                             Gdx.app.log(TAG, "✓ " + item.getDisplayName() + " loaded from cache");
                             cachedCount++;
@@ -501,6 +547,18 @@ public class GalleryScreen extends ScreenAdapter {
             }
         }
 
+        // Sort by last modified (most recent first)
+        startedItems.sort((a, b) -> {
+            ProgressManager.ProgressInfo infoA = allProgress.get(a.getId());
+            ProgressManager.ProgressInfo infoB = allProgress.get(b.getId());
+
+            long timeA = infoA != null ? infoA.lastModified : 0;
+            long timeB = infoB != null ? infoB.lastModified : 0;
+
+            // Descending order (most recent first)
+            return Long.compare(timeB, timeA);
+        });
+
         pixelArtItems.clear();
         pixelArtItems.addAll(startedItems);
 
@@ -508,7 +566,7 @@ public class GalleryScreen extends ScreenAdapter {
         Gdx.app.log(TAG, "  Newly loaded from disk: " + loadedCount);
         Gdx.app.log(TAG, "  Loaded from cache: " + cachedCount);
         Gdx.app.log(TAG, "  Failed: " + failedCount);
-        Gdx.app.log(TAG, "  Started (shown in Gallery): " + pixelArtItems.size);
+        Gdx.app.log(TAG, "  Started (shown in Gallery, sorted by last modified): " + pixelArtItems.size);
         Gdx.app.log(TAG, "Cache: " + PixelArtDataCache.INSTANCE.getStats());
     }
 
@@ -521,23 +579,25 @@ public class GalleryScreen extends ScreenAdapter {
         int refreshedCount = 0;
         int unchangedCount = 0;
         int newItemsCount = 0;
+        boolean needsResort = false; // Track if we need to re-sort
 
-        // Quick check - get current progress state from disk
-        Map<String, Float> currentDiskProgress = ProgressManager.INSTANCE.getAllProgress();
+        // Get current progress with timestamps
+        Map<String, ProgressManager.ProgressInfo> currentProgress =
+            ProgressManager.INSTANCE.getAllProgressWithTimestamps();
 
         // Check existing items - only reload if progress changed
         for (PixelArtItem item : pixelArtItems) {
             if (!item.isLoaded()) continue;
 
-            Float diskProgress = currentDiskProgress.get(item.getId());
+            ProgressManager.ProgressInfo diskInfo = currentProgress.get(item.getId());
             Float memoryProgress = lastKnownProgress.get(item.getId());
 
-            if (diskProgress != null && memoryProgress != null &&
-                Math.abs(diskProgress - memoryProgress) > 0.001f) {
+            if (diskInfo != null && memoryProgress != null &&
+                Math.abs(diskInfo.completionPercentage - memoryProgress) > 0.001f) {
 
                 Gdx.app.log(TAG, "↻ CHANGED: " + item.getDisplayName() +
                     " (" + String.format("%.1f", memoryProgress * 100) +
-                    "% → " + String.format("%.1f", diskProgress * 100) + "%)");
+                    "% → " + String.format("%.1f", diskInfo.completionPercentage * 100) + "%)");
 
                 ProgressManager.INSTANCE.loadProgress(item);
 
@@ -550,12 +610,13 @@ public class GalleryScreen extends ScreenAdapter {
 
                 lastKnownProgress.put(item.getId(), item.getCompletionPercentage());
                 refreshedCount++;
+                needsResort = true; // Progress change means timestamp changed
             } else {
                 unchangedCount++;
             }
         }
 
-// Check for newly started items
+        // Check for newly started items
         Array<PixelArtItem> newlyStartedItems = new Array<>();
 
         for (PixelArtItem item : allPixelArtItems) {
@@ -563,15 +624,14 @@ public class GalleryScreen extends ScreenAdapter {
                 continue;
             }
 
-            Float diskProgress = currentDiskProgress.get(item.getId());
+            ProgressManager.ProgressInfo diskInfo = currentProgress.get(item.getId());
 
-            if (diskProgress != null && diskProgress > 0f) {
+            if (diskInfo != null && diskInfo.completionPercentage > 0f) {
                 Gdx.app.log(TAG, "★ NEW: " + item.getDisplayName() +
-                    " (" + String.format("%.1f", diskProgress * 100) + "%) - adding to gallery");
+                    " (" + String.format("%.1f", diskInfo.completionPercentage * 100) + "%) - adding to gallery");
 
                 if (!item.isLoaded()) {
                     try {
-                        // Use cache instead of direct loading
                         PixelArtGenerator.PixelArtData data = PixelArtDataCache.INSTANCE.getData(
                             item.getId(),
                             item.getFileName()
@@ -602,19 +662,36 @@ public class GalleryScreen extends ScreenAdapter {
             }
         }
 
+        // Add new items if any
         if (newlyStartedItems.size > 0) {
             pixelArtItems.addAll(newlyStartedItems);
-            pixelArtItems.sort((a, b) -> a.getDisplayName().compareTo(b.getDisplayName()));
+            needsResort = true;
+        }
+
+        // Re-sort by last modified if needed
+        if (needsResort) {
+            Gdx.app.log(TAG, "Re-sorting gallery by last modified (most recent first)");
+
+            pixelArtItems.sort((a, b) -> {
+                ProgressManager.ProgressInfo infoA = currentProgress.get(a.getId());
+                ProgressManager.ProgressInfo infoB = currentProgress.get(b.getId());
+
+                long timeA = infoA != null ? infoA.lastModified : 0;
+                long timeB = infoB != null ? infoB.lastModified : 0;
+
+                return Long.compare(timeB, timeA); // Most recent first
+            });
         }
 
         Gdx.app.log(TAG, "=== Progress Refresh Complete ===");
         Gdx.app.log(TAG, "  Changed (regenerated): " + refreshedCount);
         Gdx.app.log(TAG, "  Unchanged (cached): " + unchangedCount);
         Gdx.app.log(TAG, "  New items added: " + newItemsCount);
+        Gdx.app.log(TAG, "  Re-sorted: " + needsResort);
         Gdx.app.log(TAG, "  Total in gallery: " + pixelArtItems.size);
 
         // Return true if there were changes that require UI rebuild
-        return refreshedCount > 0 || newItemsCount > 0;
+        return refreshedCount > 0 || newItemsCount > 0 || needsResort;
     }
 
     // ==================== PREVIEW GENERATION ====================
