@@ -328,39 +328,56 @@ public class GalleryScreen extends ScreenAdapter {
     private Table createItemCell(PixelArtItem item, int index, float verticalUnit) {
         Table cell = new Table();
 
-        // Get or generate preview texture
-        Texture previewTexture = getOrGeneratePreviewTexture(item, (int)PREVIEW_SIZE);
-        if (previewTexture != null) {
-            Image previewImage = new Image(previewTexture);
-            cell.add(previewImage).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
-        } else {
-            // Fallback: empty space if texture generation failed
-            Table placeholder = new Table();
-            placeholder.setSize(PREVIEW_SIZE, PREVIEW_SIZE);
-            cell.add(placeholder).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
-        }
+        // Create lazy-loading image
+        Image previewImage = new Image() {
+            private boolean textureLoaded = false;
 
-        // Item name label
+            @Override
+            public void act(float delta) {
+                super.act(delta);
+
+                // Check if visible on screen
+                if (!textureLoaded && isVisible() && getStage() != null) {
+                    float y = getY();
+                    float height = getHeight();
+                    Stage stage = getStage();
+
+                    // Simple visibility check
+                    if (y + height > 0 && y < stage.getHeight()) {
+                        loadTexture();
+                    }
+                }
+            }
+
+            private void loadTexture() {
+                Texture texture = getOrGeneratePreviewTexture(item, (int)PREVIEW_SIZE);
+                if (texture != null) {
+                    setDrawable(new TextureRegionDrawable(new TextureRegion(texture)));
+                    textureLoaded = true;
+                }
+            }
+        };
+
+        previewImage.setSize(PREVIEW_SIZE, PREVIEW_SIZE);
+        cell.add(previewImage).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
+
+        // Rest of your existing code...
         BitmapFont nameFont = assetManager.get(AssetDescriptors.FONT48);
         Label.LabelStyle nameStyle = new Label.LabelStyle(nameFont, COLOR_TEXT_PRIMARY);
         Label nameLabel = new Label(item.getDisplayName(), nameStyle);
         nameLabel.setAlignment(Align.center);
 
-        // Status label
         String status = getItemStatus(item);
-
         BitmapFont statusFont = assetManager.get(AssetDescriptors.FONT32);
         Label.LabelStyle statusStyle = new Label.LabelStyle(statusFont, COLOR_TEXT_SECONDARY);
         Label statusLabel = new Label(status, statusStyle);
         statusLabel.setAlignment(Align.center);
 
-        // Cache the status label for quick updates
         statusLabelCache.put(item.getId(), statusLabel);
 
         cell.add(nameLabel).padTop(5).row();
         cell.add(statusLabel).padTop(2);
 
-        // Add click listener
         cell.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
