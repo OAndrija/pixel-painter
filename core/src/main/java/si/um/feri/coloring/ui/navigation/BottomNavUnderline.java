@@ -12,7 +12,9 @@ public class BottomNavUnderline extends Image {
 
     private float alphaCurrent = 0f, alphaTarget = 1f;
 
-    private float thickness = 6f; // animating
+    private float thickness = 6f;
+
+    private boolean initialized = false;
 
     public BottomNavUnderline() {
         super(createTexture());
@@ -32,12 +34,19 @@ public class BottomNavUnderline extends Image {
     public void moveTo(float x, float width, Color color) {
         this.xTarget = x;
         this.widthTarget = width;
-
         this.alphaTarget = 1f;
 
         setColor(color);
 
-        // pop animation
+        // If this is the first time, snap to position instantly
+        if (!initialized) {
+            this.xCurrent = x;
+            this.widthCurrent = width;
+            this.alphaCurrent = 1f;
+            this.initialized = true;
+        }
+
+        // Pop animation
         this.thickness = 8f;
     }
 
@@ -48,8 +57,6 @@ public class BottomNavUnderline extends Image {
         // Spring physics for X
         float spring = 12f;
         xCurrent += (xTarget - xCurrent) * spring * delta;
-        float damping = 8f;
-        xCurrent -= (xCurrent - xTarget) * damping * delta * 0.1f;
 
         // Spring physics for width
         widthCurrent += (widthTarget - widthCurrent) * spring * delta;
@@ -67,5 +74,3 @@ public class BottomNavUnderline extends Image {
         setBounds(xCurrent, yOffset, widthCurrent, thickness);
     }
 }
-
-

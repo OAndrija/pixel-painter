@@ -3,6 +3,7 @@ package si.um.feri.coloring;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.InputMultiplexer;
 import com.badlogic.gdx.assets.AssetManager;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
@@ -11,9 +12,11 @@ import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.common.GameManager;
+import si.um.feri.coloring.common.ProgressManager;
 import si.um.feri.coloring.screen.*;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
 import si.um.feri.coloring.util.AtlasHelper;
+import si.um.feri.coloring.util.PixelArtDataCache;
 import si.um.feri.coloring.util.PixelArtGenerator;
 
 import com.badlogic.gdx.Game;
@@ -21,6 +24,10 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import si.um.feri.coloring.util.PixelArtLoader;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 public class ColoringGame extends Game {
 
@@ -54,6 +61,7 @@ public class ColoringGame extends Game {
     private static final DifficultyLevel EASY = new DifficultyLevel("EASY", 10, 32);
     private static final DifficultyLevel MEDIUM = new DifficultyLevel("MEDIUM", 20, 64);
     private static final DifficultyLevel HARD = new DifficultyLevel("HARD", 30, 128);
+
 
     @Override
     public void create() {
@@ -108,12 +116,67 @@ public class ColoringGame extends Game {
             // TEST PIXEL ART GENERATION WITH DIFFICULTY LEVELS
             testPixelArtGeneration();
 
+            // NEW: Preload gallery items in background
+            preloadGalleryItems();
+
             setScreen(new IntroScreen(this));
             Gdx.app.log(TAG, "=== ColoringGame create() completed ===");
 
         } catch (Exception e) {
             Gdx.app.error(TAG, "Fatal error during initialization: " + e.getMessage(), e);
             Gdx.app.exit();
+        }
+    }
+
+    /**
+     * Preload pixel art items that have progress (will appear in Gallery)
+     * This runs during IntroScreen so Gallery loads instantly
+     */
+    private void preloadGalleryItems() {
+        Gdx.app.log(TAG, "=== Preloading Gallery Items ===");
+
+        try {
+            // Get all progress from disk
+            Map<String, Float> allProgress = ProgressManager.INSTANCE.getAllProgress();
+
+            if (allProgress.isEmpty()) {
+                Gdx.app.log(TAG, "No items with progress found - nothing to preload");
+                return;
+            }
+
+            Gdx.app.log(TAG, "Found " + allProgress.size() + " items with progress");
+
+            // Sort by progress (most complete first) and limit to 10
+            List<Map.Entry<String, Float>> sortedProgress = new ArrayList<>(allProgress.entrySet());
+            sortedProgress.sort((a, b) -> Float.compare(b.getValue(), a.getValue()));
+
+            int preloadCount = Math.min(10, sortedProgress.size());
+            int successCount = 0;
+
+            for (int i = 0; i < preloadCount; i++) {
+                String itemId = sortedProgress.get(i).getKey();
+                String fileName = "pixelart/" + itemId + ".json";
+
+                try {
+                    // Use cache - this will load and cache the data
+                    PixelArtDataCache.INSTANCE.preload(itemId, fileName);
+
+                    if (PixelArtDataCache.INSTANCE.isCached(itemId)) {
+                        Gdx.app.log(TAG, "  ✓ Preloaded: " + itemId);
+                        successCount++;
+                    } else {
+                        Gdx.app.log(TAG, "  ✗ Failed: " + itemId);
+                    }
+                } catch (Exception e) {
+                    Gdx.app.log(TAG, "  ✗ Error preloading " + itemId + ": " + e.getMessage());
+                }
+            }
+
+            Gdx.app.log(TAG, "=== Preloading Complete: " + successCount + "/" + preloadCount + " items ===");
+            Gdx.app.log(TAG, "Cache: " + PixelArtDataCache.INSTANCE.getStats());
+
+        } catch (Exception e) {
+            Gdx.app.error(TAG, "Error during preloading: " + e.getMessage(), e);
         }
     }
 

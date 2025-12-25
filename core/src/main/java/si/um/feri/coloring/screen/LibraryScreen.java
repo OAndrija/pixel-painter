@@ -29,7 +29,11 @@ import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.common.ProgressManager;
 import si.um.feri.coloring.model.PixelArtItem;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
+import si.um.feri.coloring.util.PixelArtDataCache;
+import si.um.feri.coloring.util.PixelArtGenerator;
 import si.um.feri.coloring.util.PixelArtLoader;
+
+import java.util.Map;
 
 public class LibraryScreen extends ScreenAdapter {
 
@@ -227,13 +231,13 @@ public class LibraryScreen extends ScreenAdapter {
         Table gridTable = new Table();
         gridTable.defaults().pad(ITEM_PADDING);
 
-        // Add pixel art items in a grid
         int itemCount = 0;
         for (PixelArtItem item : pixelArtItems) {
             if (itemCount % ITEMS_PER_ROW == 0 && itemCount > 0) {
                 gridTable.row();
             }
 
+            // Pass null initially - textures generated on-demand
             Table itemCell = createItemCell(item, itemCount, verticalUnit);
             gridTable.add(itemCell).size(PREVIEW_SIZE + ITEM_PADDING * 2, PREVIEW_SIZE + 80);
 
@@ -365,35 +369,57 @@ public class LibraryScreen extends ScreenAdapter {
     }
 
     /**
-     * Load all pixel art data (only loads items that haven't been loaded yet)
+     * Load all pixel art data using cache (benefits from any Gallery preloading)
      * Filter to ONLY show items with 0% progress (not started)
+     * Uses lazy loading - only loads data when needed
      */
     private void loadAllPixelArt() {
         Gdx.app.log(TAG, "=== Loading Pixel Art (Library - Not Started) ===");
 
         int loadedCount = 0;
         int cachedCount = 0;
+        int skippedCount = 0; // Items we don't need to load yet
         int failedCount = 0;
         Array<PixelArtItem> notStartedItems = new Array<>();
 
+        // Get progress map once to filter efficiently
+        Map<String, Float> allProgress = ProgressManager.INSTANCE.getAllProgress();
+
         for (PixelArtItem item : pixelArtItems) {
             try {
-                // Skip if already loaded
+                // Skip loading if item has progress (not in library)
+                Float diskProgress = allProgress.get(item.getId());
+                if (diskProgress != null && diskProgress > 0f) {
+                    skippedCount++;
+                    continue; // Don't load data for items not in library
+                }
+
+                // Check if data is already loaded (from cache or previous load)
                 if (item.isLoaded()) {
-                    Gdx.app.log(TAG, "⊙ CACHED: " + item.getDisplayName() + " (already in memory)");
+                    Gdx.app.log(TAG, "⊙ ALREADY LOADED: " + item.getDisplayName());
                     cachedCount++;
                 } else {
-                    Gdx.app.log(TAG, "Loading: " + item.getDisplayName() + " (" + item.getFileName() + ")");
+                    // Use cache - benefits from Gallery preloading if item was there
+                    PixelArtGenerator.PixelArtData data = PixelArtDataCache.INSTANCE.getData(
+                        item.getId(),
+                        item.getFileName()
+                    );
+                    Color[] colors = PixelArtDataCache.INSTANCE.getColors(
+                        item.getId(),
+                        item.getFileName()
+                    );
 
-                    // Load pixel art data
-                    item.setPixelArtData(PixelArtLoader.loadPixelArtData(item.getFileName()));
+                    if (data != null && colors != null) {
+                        item.setPixelArtData(data);
+                        item.setPaletteColors(colors);
 
-                    // Load palette colors
-                    item.setPaletteColors(PixelArtLoader.loadPaletteColors(item.getFileName()));
-
-                    if (item.isLoaded()) {
-                        Gdx.app.log(TAG, "✓ " + item.getDisplayName() + " loaded successfully");
-                        loadedCount++;
+                        if (PixelArtDataCache.INSTANCE.isCached(item.getId())) {
+                            Gdx.app.log(TAG, "✓ " + item.getDisplayName() + " loaded from cache");
+                            cachedCount++;
+                        } else {
+                            Gdx.app.log(TAG, "✓ " + item.getDisplayName() + " loaded from disk");
+                            loadedCount++;
+                        }
                     } else {
                         Gdx.app.error(TAG, "✗ " + item.getDisplayName() + " failed to load");
                         failedCount++;
@@ -401,10 +427,10 @@ public class LibraryScreen extends ScreenAdapter {
                     }
                 }
 
-                // Load user progress
+                // Double-check progress (in case file was just created)
                 ProgressManager.INSTANCE.loadProgress(item);
 
-                // Only include items that have NOT been started (0% completion)
+                // Only include items that have NOT been started
                 if (item.getCompletionPercentage() == 0f) {
                     notStartedItems.add(item);
                 }
@@ -420,32 +446,34 @@ public class LibraryScreen extends ScreenAdapter {
         pixelArtItems.addAll(notStartedItems);
 
         Gdx.app.log(TAG, "=== Pixel Art Loading Complete ===");
-        Gdx.app.log(TAG, "  Newly loaded: " + loadedCount);
-        Gdx.app.log(TAG, "  Cached (in memory): " + cachedCount);
+        Gdx.app.log(TAG, "  Newly loaded from disk: " + loadedCount);
+        Gdx.app.log(TAG, "  Loaded from cache: " + cachedCount);
+        Gdx.app.log(TAG, "  Skipped (has progress): " + skippedCount);
         Gdx.app.log(TAG, "  Failed: " + failedCount);
         Gdx.app.log(TAG, "  Not Started (shown in Library): " + pixelArtItems.size);
+        Gdx.app.log(TAG, "Cache: " + PixelArtDataCache.INSTANCE.getStats());
     }
 
     /**
-     * Refresh library items (called on subsequent show() calls)
-     * Check if any items were started and should be removed from library
+     * Refresh library items - optimized version
+     * Only checks progress, doesn't reload data
      */
     private void refreshLibraryItems() {
-        Gdx.app.log(TAG, "=== Refreshing Library (Checking Started Items) ===");
+        Gdx.app.log(TAG, "=== Refreshing Library (Smart Check) ===");
+
+        // Get progress map once
+        Map<String, Float> currentProgress = ProgressManager.INSTANCE.getAllProgress();
 
         Array<PixelArtItem> itemsToRemove = new Array<>();
         int removedCount = 0;
 
         for (PixelArtItem item : pixelArtItems) {
-            if (!item.isLoaded()) continue;
+            // Check if item now has progress (was started)
+            Float diskProgress = currentProgress.get(item.getId());
 
-            // Reload progress from disk
-            ProgressManager.INSTANCE.loadProgress(item);
-
-            // If item was started (progress > 0), remove from library
-            if (item.getCompletionPercentage() > 0f) {
+            if (diskProgress != null && diskProgress > 0f) {
                 Gdx.app.log(TAG, "✗ STARTED: " + item.getDisplayName() +
-                    " (" + item.getCompletionPercentage() + "%) - removing from library");
+                    " (" + String.format("%.1f", diskProgress * 100) + "%) - removing from library");
 
                 itemsToRemove.add(item);
 

@@ -45,7 +45,7 @@ public class BottomNavBar extends Table {
 
         // Calculate responsive sizes based on screen height
         float screenH = Gdx.graphics.getHeight();
-        this.navbarHeight = screenH * 0.08f; // 8% of screen height
+        this.navbarHeight = screenH * 0.08f;
         this.iconUnselected = navbarHeight * 0.32f;
         this.iconSelected = navbarHeight * 0.38f;
         this.verticalPad = navbarHeight * 0.025f;
@@ -174,6 +174,9 @@ public class BottomNavBar extends Table {
         return style;
     }
 
+    private Tab pendingTab = null;
+    private int frameDelay = 0;
+
     public void setTab(Tab tab) {
         disableButtonEvents();
 
@@ -183,7 +186,25 @@ public class BottomNavBar extends Table {
 
         enableButtonEvents();
 
-        updateUnderline(tab);
+        // CRITICAL FIX: Delay underline update by 2 frames to ensure layout is complete
+        pendingTab = tab;
+        frameDelay = 2;
+    }
+
+    @Override
+    public void act(float delta) {
+        super.act(delta);
+
+        // Handle delayed underline update
+        if (pendingTab != null && frameDelay > 0) {
+            frameDelay--;
+            if (frameDelay == 0) {
+                invalidateHierarchy();
+                validate();
+                updateUnderline(pendingTab);
+                pendingTab = null;
+            }
+        }
     }
 
     private Color getTabColor(Tab tab) {
