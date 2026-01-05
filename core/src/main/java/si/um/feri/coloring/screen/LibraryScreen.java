@@ -202,8 +202,8 @@ public class LibraryScreen extends ScreenAdapter {
         Table content = new Table();
         content.top();
 
-        // Library container with all images
-        content.add(createLibraryContainer(verticalUnit)).fillX().expand().top();
+        // Library container with all images - fill and expand
+        content.add(createLibraryContainer(verticalUnit)).fill().expand().top();
 
         return content;
     }
@@ -211,18 +211,19 @@ public class LibraryScreen extends ScreenAdapter {
     private Table createLibraryContainer(float verticalUnit) {
         Table container = new Table();
         container.setBackground(new TextureRegionDrawable(new TextureRegion(containerBackgroundTexture)));
+        container.top();
 
         // Title
         BitmapFont titleFont = assetManager.get(AssetDescriptors.FONT64);
         Label.LabelStyle titleStyle = new Label.LabelStyle(titleFont, COLOR_TEXT_PRIMARY);
         Label title = new Label("Library", titleStyle);
 
-        container.add(title).padTop(verticalUnit * SECTION_PAD).padBottom(verticalUnit * SECTION_PAD);
+        container.add(title).padTop(verticalUnit * SECTION_PAD).padBottom(verticalUnit * SECTION_PAD).center().expandX();
         container.row();
 
         // Grid of pixel art items
         Table gridTable = createGridTable(verticalUnit);
-        container.add(gridTable).fillX().padBottom(verticalUnit * SECTION_PAD);
+        container.add(gridTable).expandX().fillX().expandY().top().padBottom(verticalUnit * SECTION_PAD);
 
         return container;
     }

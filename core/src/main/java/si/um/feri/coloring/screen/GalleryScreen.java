@@ -329,10 +329,13 @@ public class GalleryScreen extends ScreenAdapter {
         return container;
     }
 
-    // ==================== ITEM CELL ====================
+// ==================== ITEM CELL ====================
 
     private Table createItemCell(PixelArtItem item, int index, float verticalUnit) {
         Table cell = new Table();
+
+        // Create container for image and checkmark overlay
+        Table imageContainer = new Table();
 
         // Create lazy-loading image
         Image previewImage = new Image() {
@@ -365,9 +368,18 @@ public class GalleryScreen extends ScreenAdapter {
         };
 
         previewImage.setSize(PREVIEW_SIZE, PREVIEW_SIZE);
-        cell.add(previewImage).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
+        imageContainer.add(previewImage).size(PREVIEW_SIZE, PREVIEW_SIZE);
 
-// Rest of your existing code...
+        // Add checkmark overlay if completed
+        if (item.isCompleted()) {
+            Image checkmark = createCheckmarkImage();
+            imageContainer.addActor(checkmark);
+            checkmark.setPosition(10, 10); // Bottom-left with 10px padding
+        }
+
+        cell.add(imageContainer).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
+
+        // Rest of your existing code...
         String status = getItemStatus(item);
         BitmapFont statusFont = assetManager.get(AssetDescriptors.FONT32);
         Label.LabelStyle statusStyle = new Label.LabelStyle(statusFont, COLOR_TEXT_SECONDARY);
@@ -376,8 +388,7 @@ public class GalleryScreen extends ScreenAdapter {
 
         statusLabelCache.put(item.getId(), statusLabel);
 
-
-// Add progress bar for items that are not completed
+        // Add progress bar for items that are not completed
         if (!item.isCompleted() && item.getCompletionPercentage() > 0) {
             Table progressContainer = createProgressBar(item);
             cell.add(progressContainer).padTop(5).row();
@@ -432,6 +443,120 @@ public class GalleryScreen extends ScreenAdapter {
         progressContainer.add(barContainer);
 
         return progressContainer;
+    }
+
+    /**
+     * Create a checkmark image with green fill and black outline
+     */
+    private Image createCheckmarkImage() {
+        int size = 128; // Doubled size: 128 pixels
+
+        Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+        pixmap.setColor(0, 0, 0, 0);
+        pixmap.fill();
+
+        // Define checkmark path (scaled 2x from original coordinates)
+        // Short stroke (bottom-left to middle)
+        int[] shortStroke = {
+            24, 64,  // Start
+            30, 70,
+            36, 76,
+            42, 82,
+            48, 88,
+            54, 94   // End at middle junction
+        };
+
+        // Long stroke (middle to top-right)
+        int[] longStroke = {
+            54, 94,  // Start at middle junction
+            60, 88,
+            72, 76,
+            84, 64,
+            96, 52,
+            108, 40,
+            114, 34  // End at top-right
+        };
+
+        // Draw black outline (thick)
+        pixmap.setColor(Color.BLACK);
+        int outlineThickness = 10;
+
+        // Draw short stroke outline
+        for (int i = 0; i < shortStroke.length - 2; i += 2) {
+            drawThickLine(pixmap,
+                shortStroke[i], shortStroke[i+1],
+                shortStroke[i+2], shortStroke[i+3],
+                outlineThickness);
+        }
+
+        // Draw long stroke outline
+        for (int i = 0; i < longStroke.length - 2; i += 2) {
+            drawThickLine(pixmap,
+                longStroke[i], longStroke[i+1],
+                longStroke[i+2], longStroke[i+3],
+                outlineThickness);
+        }
+
+        // Draw green fill (slightly thinner to show black outline)
+        pixmap.setColor(0.2f, 0.8f, 0.3f, 1.0f); // Bright green
+        int fillThickness = 6;
+
+        // Draw short stroke fill
+        for (int i = 0; i < shortStroke.length - 2; i += 2) {
+            drawThickLine(pixmap,
+                shortStroke[i], shortStroke[i+1],
+                shortStroke[i+2], shortStroke[i+3],
+                fillThickness);
+        }
+
+        // Draw long stroke fill
+        for (int i = 0; i < longStroke.length - 2; i += 2) {
+            drawThickLine(pixmap,
+                longStroke[i], longStroke[i+1],
+                longStroke[i+2], longStroke[i+3],
+                fillThickness);
+        }
+
+        Texture texture = new Texture(pixmap);
+        pixmap.dispose();
+
+        return new Image(texture);
+    }
+
+    /**
+     * Draw a thick line using Bresenham's algorithm with thickness
+     */
+    private void drawThickLine(Pixmap pixmap, int x0, int y0, int x1, int y1, int thickness) {
+        int dx = Math.abs(x1 - x0);
+        int dy = Math.abs(y1 - y0);
+        int sx = x0 < x1 ? 1 : -1;
+        int sy = y0 < y1 ? 1 : -1;
+        int err = dx - dy;
+
+        while (true) {
+            // Draw thick point
+            for (int ty = -thickness/2; ty <= thickness/2; ty++) {
+                for (int tx = -thickness/2; tx <= thickness/2; tx++) {
+                    int px = x0 + tx;
+                    int py = y0 + ty;
+                    if (px >= 0 && px < pixmap.getWidth() && py >= 0 && py < pixmap.getHeight()) {
+                        pixmap.drawPixel(px, py);
+                    }
+                }
+            }
+
+            if (x0 == x1 && y0 == y1) break;
+
+            int e2 = 2 * err;
+            if (e2 > -dy) {
+                err -= dy;
+                x0 += sx;
+            }
+            if (e2 < dx) {
+                err += dx;
+                y0 += sy;
+            }
+        }
     }
 
     private void handleItemClick(PixelArtItem item) {
