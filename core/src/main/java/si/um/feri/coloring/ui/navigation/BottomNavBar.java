@@ -57,7 +57,9 @@ public class BottomNavBar extends Table {
         buildUI();
         createUnderline();
 
-        setSize(game.getViewport().getWorldWidth(), navbarHeight);
+        // The icons and labels can need a bit more than navbarHeight. Make the bar as tall as its content,
+        // otherwise the content sticks out above the white background and leaves a gap under the top line.
+        setSize(game.getViewport().getWorldWidth(), Math.max(navbarHeight, getPrefHeight()));
         setPosition(0, 0);
 
         invalidateHierarchy();
@@ -68,7 +70,8 @@ public class BottomNavBar extends Table {
 
     private void setupTable() {
         setFillParent(false);
-        align(Align.bottom);
+        // Content starts at the top, so the top line always sits on the edge of the white background
+        align(Align.top);
 
         Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pm.setColor(Color.WHITE);
