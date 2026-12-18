@@ -1,0 +1,27 @@
+
+intro.png
+size: 2048, 2048
+format: RGBA8888
+filter: Nearest, Nearest
+repeat: none
+intro-image-rainbow
+  rotate: false
+  xy: 984, 1364
+  size: 900, 600
+  orig: 900, 600
+  offset: 0, 0
+  index: -1
+intro-logo-bw
+  rotate: false
+  xy: 2, 984
+  size: 980, 980
+  orig: 980, 980
+  offset: 0, 0
+  index: -1
+intro-logo-colored
+  rotate: false
+  xy: 2, 2
+  size: 980, 980
+  orig: 980, 980
+  offset: 0, 0
+  index: -1

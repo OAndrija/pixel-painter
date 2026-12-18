@@ -1,0 +1,55 @@
+
+gameplay.png
+size: 2048, 512
+format: RGBA8888
+filter: Nearest, Nearest
+repeat: none
+cell-pixel-white
+  rotate: false
+  xy: 1292, 439
+  size: 1, 1
+  orig: 1, 1
+  offset: 0, 0
+  index: -1
+icon-back-arrow
+  rotate: false
+  xy: 2, 2
+  size: 180, 180
+  orig: 180, 180
+  offset: 0, 0
+  index: -1
+image-preset-cat
+  rotate: false
+  xy: 2, 184
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-coffee
+  rotate: false
+  xy: 260, 184
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-flower
+  rotate: false
+  xy: 518, 184
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-palace
+  rotate: false
+  xy: 776, 184
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-rocket
+  rotate: false
+  xy: 1034, 184
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
