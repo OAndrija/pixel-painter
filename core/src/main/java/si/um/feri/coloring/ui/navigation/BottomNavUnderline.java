@@ -54,20 +54,18 @@ public class BottomNavUnderline extends Image {
     public void act(float delta) {
         super.act(delta);
 
-        // Spring physics for X
-        float spring = 12f;
-        xCurrent += (xTarget - xCurrent) * spring * delta;
+        // Move a part of the way to the target each frame.
+        // Capped at 1 so a slow frame can't overshoot the target.
+        float move = Math.min(1f, 12f * delta);
+        xCurrent += (xTarget - xCurrent) * move;
+        widthCurrent += (widthTarget - widthCurrent) * move;
 
-        // Spring physics for width
-        widthCurrent += (widthTarget - widthCurrent) * spring * delta;
-
-        // Alpha fade
-        alphaCurrent += (alphaTarget - alphaCurrent) * 6f * delta;
+        alphaCurrent += (alphaTarget - alphaCurrent) * Math.min(1f, 6f * delta);
         getColor().a = alphaCurrent;
 
         // Thickness pop recovery
         float baseThickness = 6f;
-        thickness += (baseThickness - thickness) * 10f * delta;
+        thickness += (baseThickness - thickness) * Math.min(1f, 10f * delta);
 
         // Apply geometry
         float yOffset = 8f;

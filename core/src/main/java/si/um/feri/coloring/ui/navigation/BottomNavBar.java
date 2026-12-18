@@ -17,6 +17,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Cell;
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.assets.RegionNames;
+import si.um.feri.coloring.ui.Theme;
 
 public class BottomNavBar extends Table {
 
@@ -80,7 +81,7 @@ public class BottomNavBar extends Table {
 
     private void createBorder() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pixmap.setColor(Color.LIGHT_GRAY);
+        pixmap.setColor(Theme.BORDER);
         pixmap.fill();
         Texture borderTexture = new Texture(pixmap);
         pixmap.dispose();
@@ -131,7 +132,7 @@ public class BottomNavBar extends Table {
 
     private void createButtons() {
         galleryBtn = createNavButton("Gallery", RegionNames.GALLERY_ICON, RegionNames.GALLERY_SELECTED_ICON);
-        libraryBtn = createNavButton("Store", RegionNames.LIBRARY_ICON, RegionNames.LIBRARY_SELECTED_ICON);
+        libraryBtn = createNavButton("Library", RegionNames.LIBRARY_ICON, RegionNames.LIBRARY_SELECTED_ICON);
         settingsBtn = createNavButton("Profile", RegionNames.PROFILE_ICON, RegionNames.PROFILE_SELECTED_ICON);
     }
 
@@ -165,7 +166,7 @@ public class BottomNavBar extends Table {
         ImageTextButton.ImageTextButtonStyle style = new ImageTextButton.ImageTextButtonStyle();
 
         style.font = game.getAssetManager().get(AssetDescriptors.FONT32);
-        style.fontColor = Color.LIGHT_GRAY;
+        style.fontColor = Theme.TEXT_MUTED;
         style.imageUp = new TextureRegionDrawable(atlas.findRegion(iconUp));
         style.imageDown = style.imageUp;
         style.imageChecked = new TextureRegionDrawable(atlas.findRegion(iconSelected));
@@ -206,15 +207,6 @@ public class BottomNavBar extends Table {
         }
     }
 
-    private Color getTabColor(Tab tab) {
-        switch (tab) {
-            case GALLERY: return new Color(0.20f, 0.80f, 0.40f, 1f);
-            case LIBRARY: return new Color(1f, 0.40f, 0.20f, 1f);
-            case SETTINGS: return new Color(0.10f, 0.60f, 1f, 1f);
-            default: return Color.WHITE;
-        }
-    }
-
     private void updateUnderline(Tab tab) {
         Cell<?> cell = null;
 
@@ -229,11 +221,7 @@ public class BottomNavBar extends Table {
         float x = cell.getActorX();
         float w = cell.getActorWidth();
 
-        underline.moveTo(
-            x + w * 0.10f,
-            w * 0.80f,
-            getTabColor(tab)
-        );
+        underline.moveTo(x + w * 0.25f, w * 0.50f, Theme.ACCENT);
     }
 
     private void disableButtonEvents() {
@@ -250,7 +238,7 @@ public class BottomNavBar extends Table {
 
     private void updateButton(ImageTextButton btn, boolean selected) {
         btn.setChecked(selected);
-        btn.getLabel().setColor(selected ? Color.BLACK : Color.LIGHT_GRAY);
+        btn.getLabel().setColor(selected ? Theme.ACCENT : Theme.TEXT_MUTED);
 
         Cell<?> cell = btn.getCell(btn.getImage());
         if (cell != null) {
