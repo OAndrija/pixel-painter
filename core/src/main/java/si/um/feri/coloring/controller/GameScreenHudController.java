@@ -102,7 +102,7 @@ public class GameScreenHudController {
         Table pagesTable = createColorPages();
 
         // Create scroll pane
-        float cellSize = hudViewport.getScreenWidth() / COLUMNS;
+        float cellSize = hudViewport.getWorldWidth() / COLUMNS;
         hudScrollPane = new ScrollPane(pagesTable);
         hudScrollPane.setScrollingDisabled(false, true);
         hudScrollPane.setFadeScrollBars(false);
@@ -162,7 +162,7 @@ public class GameScreenHudController {
         Color[] paletteColors = pixelArtItem.getPaletteColors();
         int numColors = paletteColors.length - 1; // Skip index 0
 
-        float cellSize = hudViewport.getScreenWidth() / COLUMNS;
+        float cellSize = hudViewport.getWorldWidth() / COLUMNS;
         pageWidth = cellSize * COLUMNS;
 
         int colorIndex = 1;

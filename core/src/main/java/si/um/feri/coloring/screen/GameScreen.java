@@ -40,6 +40,7 @@ import si.um.feri.coloring.controller.GameScreenGestureController;
 import si.um.feri.coloring.model.PixelArtItem;
 import si.um.feri.coloring.ui.gameplay.Cell;
 import si.um.feri.coloring.controller.GameScreenHudController;
+import si.um.feri.coloring.util.UiScale;
 
 public class GameScreen extends ScreenAdapter {
 
@@ -57,7 +58,7 @@ public class GameScreen extends ScreenAdapter {
     private final PixelArtItem pixelArtItem;
 
     private Viewport gameplayViewport;
-    private Viewport hudViewport;
+    private ScreenViewport hudViewport;
 
     private Stage gameplayStage;
     private Stage hudStage;
@@ -112,6 +113,7 @@ public class GameScreen extends ScreenAdapter {
 
         gameplayViewport = new ScreenViewport();
         hudViewport = new ScreenViewport();
+        hudViewport.setUnitsPerPixel(UiScale.unitsPerPixel(Gdx.graphics.getWidth(), Gdx.graphics.getHeight()));
 
         gameplayStage = new Stage(gameplayViewport, game.getBatch());
         hudStage = new Stage(hudViewport, game.getBatch());
@@ -253,7 +255,7 @@ public class GameScreen extends ScreenAdapter {
 
         TextureRegionDrawable backArrowDrawable = new TextureRegionDrawable(backArrowRegion);
         ImageButton backButton = new ImageButton(backArrowDrawable);
-        backButton.setPosition(20, hudViewport.getScreenHeight() - backButton.getHeight() - 20);
+        backButton.setPosition(20, hudViewport.getWorldHeight() - backButton.getHeight() - 20);
 
         backButton.addListener(new ClickListener() {
             @Override
@@ -428,7 +430,7 @@ public class GameScreen extends ScreenAdapter {
     @Override
     public void resize(int width, int height) {
         gameplayViewport.update(width, height, true);
-        hudViewport.update(width, height, true);
+        UiScale.update(hudViewport, width, height);
     }
 
     @Override

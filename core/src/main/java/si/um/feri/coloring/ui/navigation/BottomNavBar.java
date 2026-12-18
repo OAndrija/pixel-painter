@@ -1,6 +1,5 @@
 package si.um.feri.coloring.ui.navigation;
 
-import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.assets.AssetManager;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
@@ -44,7 +43,7 @@ public class BottomNavBar extends Table {
         this.assetManager = game.getAssetManager();
 
         // Calculate responsive sizes based on screen height
-        float screenH = Gdx.graphics.getHeight();
+        float screenH = game.getViewport().getWorldHeight();
         this.navbarHeight = screenH * 0.08f;
         this.iconUnselected = navbarHeight * 0.32f;
         this.iconSelected = navbarHeight * 0.38f;
@@ -57,7 +56,7 @@ public class BottomNavBar extends Table {
         buildUI();
         createUnderline();
 
-        setSize(Gdx.graphics.getWidth(), navbarHeight);
+        setSize(game.getViewport().getWorldWidth(), navbarHeight);
         setPosition(0, 0);
 
         invalidateHierarchy();

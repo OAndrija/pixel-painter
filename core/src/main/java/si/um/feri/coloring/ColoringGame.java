@@ -24,6 +24,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import si.um.feri.coloring.util.PixelArtLoader;
+import si.um.feri.coloring.util.UiScale;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +35,7 @@ public class ColoringGame extends Game {
     private static final String TAG = ColoringGame.class.getSimpleName();
 
     private SpriteBatch batch;
-    private Viewport viewport;
+    private ScreenViewport viewport;
     private AssetManager assetManager;
     private Stage navStage;
     private BottomNavBar navBar;
@@ -70,6 +71,7 @@ public class ColoringGame extends Game {
 
             batch = new SpriteBatch();
             viewport = new ScreenViewport();
+            viewport.setUnitsPerPixel(UiScale.unitsPerPixel(Gdx.graphics.getWidth(), Gdx.graphics.getHeight()));
             assetManager = new AssetManager();
 
             try {
@@ -372,7 +374,8 @@ public class ColoringGame extends Game {
 
     @Override
     public void resize(int width, int height) {
-        viewport.update(width, height, true);
+        UiScale.update(viewport, width, height);
+        super.resize(width, height);
     }
 
     @Override
