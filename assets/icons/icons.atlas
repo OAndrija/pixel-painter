@@ -4,44 +4,58 @@ size: 2048, 2048
 format: RGBA8888
 filter: Nearest, Nearest
 repeat: none
+back
+  rotate: false
+  xy: 2, 2
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+check
+  rotate: false
+  xy: 516, 580
+  size: 192, 192
+  orig: 192, 192
+  offset: 0, 0
+  index: -1
 gallery
   rotate: false
-  xy: 2, 1030
+  xy: 2, 1288
   size: 512, 512
   orig: 512, 512
   offset: 0, 0
   index: -1
 gallery_selected
   rotate: false
-  xy: 2, 516
+  xy: 2, 774
   size: 512, 512
   orig: 512, 512
   offset: 0, 0
   index: -1
 library
   rotate: false
-  xy: 516, 1030
+  xy: 516, 1288
   size: 512, 512
   orig: 512, 512
   offset: 0, 0
   index: -1
 library_selected
   rotate: false
-  xy: 2, 2
+  xy: 2, 260
   size: 512, 512
   orig: 512, 512
   offset: 0, 0
   index: -1
 profile
   rotate: false
-  xy: 516, 516
+  xy: 516, 774
   size: 512, 512
   orig: 512, 512
   offset: 0, 0
   index: -1
 profile_selected
   rotate: false
-  xy: 1030, 1030
+  xy: 1030, 1288
   size: 512, 512
   orig: 512, 512
   offset: 0, 0

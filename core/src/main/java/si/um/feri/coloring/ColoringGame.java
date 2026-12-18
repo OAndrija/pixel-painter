@@ -25,6 +25,8 @@ import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import si.um.feri.coloring.util.PixelArtLoader;
 import si.um.feri.coloring.util.UiScale;
+import si.um.feri.coloring.common.Sounds;
+import si.um.feri.coloring.ui.UiDrawables;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -86,9 +88,19 @@ public class ColoringGame extends Game {
                 assetManager.load(AssetDescriptors.FONT32);
                 assetManager.load(AssetDescriptors.FONT48);
                 assetManager.load(AssetDescriptors.FONT64);
+                assetManager.load(AssetDescriptors.TEXT32);
+                assetManager.load(AssetDescriptors.TEXT40);
+                assetManager.load(AssetDescriptors.BOLD32);
+                assetManager.load(AssetDescriptors.BOLD44);
+                assetManager.load(AssetDescriptors.BOLD72);
+
+                assetManager.load(AssetDescriptors.SOUND_TAP);
+                assetManager.load(AssetDescriptors.SOUND_COMPLETE);
+                assetManager.load(AssetDescriptors.SOUND_LEVEL_UP);
 
                 assetManager.finishLoading();
                 Gdx.app.log(TAG, "Assets loaded successfully");
+                Sounds.load(assetManager);
             } catch (Exception e) {
                 Gdx.app.error(TAG, "Error loading assets: " + e.getMessage(), e);
                 return;
@@ -363,6 +375,7 @@ public class ColoringGame extends Game {
         assetManager.dispose();
         batch.dispose();
         navStage.dispose();
+        UiDrawables.dispose();
 
         galleryScreen.dispose();
         libraryScreen.dispose();

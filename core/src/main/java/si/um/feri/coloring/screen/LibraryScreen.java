@@ -7,27 +7,37 @@ import com.badlogic.gdx.assets.AssetManager;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
-import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.scenes.scene2d.actions.Actions;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
+import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
-import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
-import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ObjectMap;
 import com.badlogic.gdx.utils.ScreenUtils;
 
+import si.um.feri.coloring.util.UiScale;
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
 import si.um.feri.coloring.common.ProgressManager;
 import si.um.feri.coloring.model.PixelArtItem;
+import si.um.feri.coloring.ui.ScreenTitle;
+import si.um.feri.coloring.ui.Card;
+import si.um.feri.coloring.ui.DifficultyTag;
+import si.um.feri.coloring.ui.PaperBackground;
+import si.um.feri.coloring.ui.PixelButton;
+import si.um.feri.coloring.ui.PressEffect;
+import si.um.feri.coloring.ui.Theme;
 import si.um.feri.coloring.ui.navigation.BottomNavBar;
 import si.um.feri.coloring.util.PixelArtDataCache;
 import si.um.feri.coloring.util.PixelArtGenerator;
@@ -39,25 +49,23 @@ public class LibraryScreen extends ScreenAdapter {
 
     private static final String TAG = LibraryScreen.class.getSimpleName();
 
-    // ==================== COLOR CONSTANTS ====================
-    private static final Color COLOR_BACKGROUND_CLEAR = new Color(0.95f, 0.95f, 0.96f, 1f);
-    private static final Color COLOR_WHITE = Color.WHITE;
-    private static final Color COLOR_TEXT_PRIMARY = new Color(0.25f, 0.25f, 0.25f, 1f);
-    private static final Color COLOR_TEXT_SECONDARY = new Color(0.45f, 0.45f, 0.5f, 1f);
-
     // ==================== SIZE CONSTANTS ====================
-    private static final float HORIZONTAL_PAD_MULTIPLIER = 0.02f;
+    private static final float HORIZONTAL_PAD_MULTIPLIER = 0.04f;
     private static final float VERTICAL_UNIT_MULTIPLIER = 0.015f;
-    private static final float HEADER_TOP_PAD = 2f;
-    private static final float CONTAINER_TOP_PAD = 6f;
+    private static final float CONTAINER_TOP_PAD = 3f;
     private static final float SECTION_PAD = 2f;
 
     private static final int ITEMS_PER_ROW = 2;
-    private static final float ITEM_PADDING = 10f;
+    private static final float CARD_GAP = 32f;
+    private static final float CARD_PADDING = 20f;
     private static final float PREVIEW_SIZE = 480f;
+    private static final float SECTION_GAP = 56f;
+
+    // Pictures are grouped by the size of their grid
+    private static final int[] GROUP_GRID_SIZES = {32, 64, 128};
+    private static final int[] GROUP_DIFFICULTIES = {DifficultyTag.EASY, DifficultyTag.MEDIUM, DifficultyTag.HARD};
 
     // ==================== TEXTURES ====================
-    private Texture containerBackgroundTexture;
     private ObjectMap<String, Texture> previewTextureCache; // Cache by ID
 
     // ==================== OTHER RESOURCES ====================
@@ -65,7 +73,6 @@ public class LibraryScreen extends ScreenAdapter {
     private final Stage stage;
     private final AssetManager assetManager;
     private final TextureAtlas gameplayAtlas;
-    private final Skin skin;
 
     // Pixel art items
     private Array<PixelArtItem> pixelArtItems;
@@ -76,27 +83,9 @@ public class LibraryScreen extends ScreenAdapter {
         assetManager = game.getAssetManager();
         stage = new Stage(game.getViewport(), game.getBatch());
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
-        skin = assetManager.get(AssetDescriptors.SKIN);
 
         pixelArtItems = new Array<>();
         previewTextureCache = new ObjectMap<>();
-
-        createTextures();
-    }
-
-    // ==================== TEXTURE CREATION ====================
-
-    private void createTextures() {
-        containerBackgroundTexture = createSolidColorTexture(COLOR_WHITE);
-    }
-
-    private Texture createSolidColorTexture(Color color) {
-        Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pixmap.setColor(color);
-        pixmap.fill();
-        Texture texture = new Texture(pixmap);
-        pixmap.dispose();
-        return texture;
     }
 
     // ==================== SCREEN LIFECYCLE ====================
@@ -119,11 +108,15 @@ public class LibraryScreen extends ScreenAdapter {
         }
 
         buildUI();
+
+        // buildUI clears the stage, so the fade has to start after it
+        stage.getRoot().getColor().a = 0f;
+        stage.getRoot().addAction(Actions.fadeIn(0.25f));
     }
 
     @Override
     public void render(float delta) {
-        ScreenUtils.clear(COLOR_BACKGROUND_CLEAR);
+        ScreenUtils.clear(Theme.PAPER);
 
         stage.act(delta);
         stage.draw();
@@ -143,10 +136,6 @@ public class LibraryScreen extends ScreenAdapter {
             }
         }
         previewTextureCache.clear();
-
-        if (containerBackgroundTexture != null) {
-            containerBackgroundTexture.dispose();
-        }
     }
 
     // ==================== INPUT ====================
@@ -169,80 +158,114 @@ public class LibraryScreen extends ScreenAdapter {
         float horizontalPad = screenW * HORIZONTAL_PAD_MULTIPLIER;
         float verticalUnit = screenH * VERTICAL_UNIT_MULTIPLIER;
 
-        // Create header
-        Table header = createHeader(screenW, horizontalPad, verticalUnit);
-        stage.addActor(header);
-
-        // Create content
-        Table content = createContentTable(horizontalPad, verticalUnit);
+        float cardWidth = (screenW - horizontalPad * 2 - CARD_GAP * (ITEMS_PER_ROW - 1)) / ITEMS_PER_ROW;
+        Table content = createContentTable(cardWidth, verticalUnit);
         ScrollPane scrollPane = createScrollPane(content);
         Table container = createScrollContainer(scrollPane, horizontalPad, verticalUnit);
 
+        stage.addActor(new PaperBackground());
         stage.addActor(container);
-    }
-
-    // ==================== HEADER ====================
-
-    private Table createHeader(float screenW, float horizontalPad, float verticalUnit) {
-        Table header = new Table();
-        header.setFillParent(true);
-        header.top();
-        header.padTop(verticalUnit * HEADER_TOP_PAD);
-        header.padLeft(horizontalPad);
-        header.padRight(horizontalPad);
-
-        // Empty header for now - can add components later
-
-        return header;
     }
 
     // ==================== CONTENT ====================
 
-    private Table createContentTable(float horizontalPad, float verticalUnit) {
+    private Table createContentTable(float cardWidth, float verticalUnit) {
         Table content = new Table();
         content.top();
+        content.defaults().expandX().fillX();
 
-        // Library container with all images - fill and expand
-        content.add(createLibraryContainer(verticalUnit)).fill().expand().top();
+        String subtitle = pixelArtItems.size == 1 ? "1 picture to color" : pixelArtItems.size + " pictures to color";
+        if (pixelArtItems.size == 0) {
+            subtitle = "You've started every picture";
+        }
+        ScreenTitle title = new ScreenTitle("Library", subtitle,
+            assetManager.get(AssetDescriptors.BOLD72), assetManager.get(AssetDescriptors.TEXT32));
+        content.add(title).padBottom(verticalUnit * SECTION_PAD).row();
+
+        if (pixelArtItems.size == 0) {
+            content.add(createEmptyState()).row();
+            return content;
+        }
+
+        int cardIndex = 0;
+        for (int group = 0; group < GROUP_GRID_SIZES.length; group++) {
+            Array<PixelArtItem> items = getItemsInGroup(group);
+            if (items.size == 0) {
+                continue;
+            }
+
+            content.add(createSectionTitle(GROUP_DIFFICULTIES[group], GROUP_GRID_SIZES[group])).padBottom(20).row();
+            content.add(createGridTable(items, cardWidth, cardIndex)).padBottom(SECTION_GAP - CARD_GAP).row();
+            cardIndex += items.size;
+        }
 
         return content;
     }
 
-    private Table createLibraryContainer(float verticalUnit) {
-        Table container = new Table();
-        container.setBackground(new TextureRegionDrawable(new TextureRegion(containerBackgroundTexture)));
-        container.top();
+    /** Pictures whose grid is at most the group's size, but bigger than the group before. */
+    private Array<PixelArtItem> getItemsInGroup(int group) {
+        int maxSize = GROUP_GRID_SIZES[group];
+        int minSize = group == 0 ? 0 : GROUP_GRID_SIZES[group - 1];
+        boolean lastGroup = group == GROUP_GRID_SIZES.length - 1;
 
-        // Title
-        BitmapFont titleFont = assetManager.get(AssetDescriptors.FONT64);
-        Label.LabelStyle titleStyle = new Label.LabelStyle(titleFont, COLOR_TEXT_PRIMARY);
-        Label title = new Label("Library", titleStyle);
-
-        container.add(title).padTop(verticalUnit * SECTION_PAD).padBottom(verticalUnit * SECTION_PAD).center().expandX();
-        container.row();
-
-        // Grid of pixel art items
-        Table gridTable = createGridTable(verticalUnit);
-        container.add(gridTable).expandX().fillX().expandY().top().padBottom(verticalUnit * SECTION_PAD);
-
-        return container;
+        Array<PixelArtItem> items = new Array<>();
+        for (PixelArtItem item : pixelArtItems) {
+            int size = item.isLoaded() ? item.getPixelArtData().width : 0;
+            if (size > minSize && (size <= maxSize || lastGroup)) {
+                items.add(item);
+            }
+        }
+        return items;
     }
 
-    private Table createGridTable(float verticalUnit) {
-        Table gridTable = new Table();
-        gridTable.defaults().pad(ITEM_PADDING);
+    private Table createSectionTitle(int difficulty, int gridSize) {
+        Table title = new Table();
+        title.add(new DifficultyTag(difficulty, assetManager.get(AssetDescriptors.BOLD32))).expandX().left();
+        title.add(new Label(gridSize + "x" + gridSize,
+            new Label.LabelStyle(assetManager.get(AssetDescriptors.FONT32), Theme.INK_SOFT))).right();
+        return title;
+    }
 
-        int itemCount = 0;
-        for (PixelArtItem item : pixelArtItems) {
-            if (itemCount % ITEMS_PER_ROW == 0 && itemCount > 0) {
+    private Table createEmptyState() {
+        Card empty = new Card();
+        empty.pad(64, 40, 64, 40);
+        empty.popIn(0.05f);
+
+        Label title = new Label("Every picture is in your Gallery",
+            new Label.LabelStyle(assetManager.get(AssetDescriptors.BOLD44), Theme.INK));
+        title.setWrap(true);
+        title.setAlignment(Align.center);
+        empty.add(title).width(700).row();
+
+        PixelButton openGallery = PixelButton.primary("Open Gallery", assetManager.get(AssetDescriptors.BOLD44));
+        openGallery.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                game.setScreen(game.getGalleryScreen());
+            }
+        });
+        empty.add(openGallery).padTop(48);
+
+        return empty;
+    }
+
+    private Table createGridTable(Array<PixelArtItem> items, float cardWidth, int firstCardIndex) {
+        Table gridTable = new Table();
+        gridTable.top().left();
+        gridTable.defaults().width(cardWidth).top().padBottom(CARD_GAP);
+
+        for (int i = 0; i < items.size; i++) {
+            if (i % ITEMS_PER_ROW == 0 && i > 0) {
                 gridTable.row();
             }
 
-            // Pass null initially - textures generated on-demand
-            Table itemCell = createItemCell(item, itemCount, verticalUnit);
-            gridTable.add(itemCell).size(PREVIEW_SIZE + ITEM_PADDING * 2, PREVIEW_SIZE + 80);
-
-            itemCount++;
+            Card itemCell = createItemCell(items.get(i), cardWidth);
+            itemCell.popIn((firstCardIndex + i) * 0.05f);
+            if (i % ITEMS_PER_ROW != 0) {
+                gridTable.add(itemCell).padLeft(CARD_GAP);
+            } else {
+                gridTable.add(itemCell);
+            }
         }
 
         return gridTable;
@@ -263,7 +286,7 @@ public class LibraryScreen extends ScreenAdapter {
         Table container = new Table();
         container.setFillParent(true);
         container.padBottom(game.getNavBar().getHeight() + verticalUnit);
-        container.padTop(verticalUnit * CONTAINER_TOP_PAD);
+        container.padTop(verticalUnit * CONTAINER_TOP_PAD + UiScale.safeTop(game.getViewport()));
         container.padLeft(horizontalPad);
         container.padRight(horizontalPad);
         container.add(scrollPane).expand().fill();
@@ -272,67 +295,65 @@ public class LibraryScreen extends ScreenAdapter {
 
     // ==================== ITEM CELL ====================
 
-    /**
-     * Create a cell for a single pixel art item
-     */
-    private Table createItemCell(PixelArtItem item, int index, float verticalUnit) {
-        Table cell = new Table();
+    private Card createItemCell(PixelArtItem item, float cardWidth) {
+        Card card = new Card();
+        card.pad(CARD_PADDING);
 
-        // Create placeholder image that loads texture on first visibility
-        Image previewImage = new Image() {
-            private boolean textureLoaded = false;
+        float imageSize = cardWidth - CARD_PADDING * 2;
+        card.add(createPreviewImage(item)).size(imageSize).row();
 
-            @Override
-            public void act(float delta) {
-                super.act(delta);
+        Label nameLabel = new Label(item.getDisplayName(),
+            new Label.LabelStyle(assetManager.get(AssetDescriptors.BOLD44), Theme.INK));
+        card.add(nameLabel).left().padTop(16).row();
 
-                // Check if visible on screen
-                if (!textureLoaded && isVisible() && getStage() != null) {
-                    float y = getY();
-                    float height = getHeight();
-                    Stage stage = getStage();
+        Table infoRow = new Table();
+        infoRow.left();
+        if (item.isLoaded()) {
+            // Index 0 of the palette is the empty background, not a color to paint
+            int colorCount = item.getPaletteColors().length - 1;
+            infoRow.add(new Label(String.valueOf(colorCount),
+                new Label.LabelStyle(assetManager.get(AssetDescriptors.FONT48), Theme.LILAC_DEEP)));
+            infoRow.add(new Label("colors",
+                new Label.LabelStyle(assetManager.get(AssetDescriptors.TEXT32), Theme.INK_SOFT))).padLeft(10);
+        }
+        card.add(infoRow).expandX().fillX().padTop(8);
 
-                    // Simple visibility check
-                    if (y + height > 0 && y < stage.getHeight()) {
-                        loadTexture();
-                    }
-                }
-            }
-
-            private void loadTexture() {
-                Texture texture = getOrGeneratePreviewTexture(item, (int)PREVIEW_SIZE);
-                if (texture != null) {
-                    setDrawable(new TextureRegionDrawable(new TextureRegion(texture)));
-                    textureLoaded = true;
-                }
-            }
-        };
-
-        previewImage.setSize(PREVIEW_SIZE, PREVIEW_SIZE);
-        cell.add(previewImage).size(PREVIEW_SIZE, PREVIEW_SIZE).row();
-
-        // Rest of your code...
-        BitmapFont nameFont = assetManager.get(AssetDescriptors.FONT48);
-        Label.LabelStyle nameStyle = new Label.LabelStyle(nameFont, COLOR_TEXT_PRIMARY);
-        Label nameLabel = new Label(item.getDisplayName(), nameStyle);
-        nameLabel.setAlignment(Align.center);
-
-        BitmapFont statusFont = assetManager.get(AssetDescriptors.FONT32);
-        Label.LabelStyle statusStyle = new Label.LabelStyle(statusFont, COLOR_TEXT_SECONDARY);
-        Label statusLabel = new Label("New", statusStyle);
-        statusLabel.setAlignment(Align.center);
-
-        cell.add(nameLabel).padTop(5).row();
-        cell.add(statusLabel).padTop(2);
-
-        cell.addListener(new ClickListener() {
+        card.addListener(new PressEffect());
+        card.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
                 handleItemClick(item);
             }
         });
 
-        return cell;
+        return card;
+    }
+
+    /** Preview that only generates its texture once it scrolls into view. */
+    private Image createPreviewImage(final PixelArtItem item) {
+        return new Image() {
+            private boolean textureLoaded = false;
+
+            @Override
+            public void act(float delta) {
+                super.act(delta);
+
+                if (!textureLoaded && isVisible() && getStage() != null) {
+                    float y = localToStageCoordinates(new Vector2()).y;
+                    if (y + getHeight() > 0 && y < getStage().getHeight()) {
+                        loadTexture();
+                    }
+                }
+            }
+
+            private void loadTexture() {
+                Texture texture = getOrGeneratePreviewTexture(item, (int) PREVIEW_SIZE);
+                if (texture != null) {
+                    setDrawable(new TextureRegionDrawable(new TextureRegion(texture)));
+                    textureLoaded = true;
+                }
+            }
+        };
     }
 
     private void handleItemClick(PixelArtItem item) {

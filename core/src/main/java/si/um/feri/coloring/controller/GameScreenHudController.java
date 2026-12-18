@@ -3,20 +3,25 @@ package si.um.feri.coloring.controller;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
-import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.Touchable;
+import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
-import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.viewport.Viewport;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import si.um.feri.coloring.util.UiScale;
+import si.um.feri.coloring.common.Sounds;
 import si.um.feri.coloring.model.PixelArtItem;
 import si.um.feri.coloring.screen.GameScreen;
+import si.um.feri.coloring.ui.Card;
+import si.um.feri.coloring.ui.Theme;
+import si.um.feri.coloring.ui.UiDrawables;
 import si.um.feri.coloring.ui.gameplay.Cell;
 
 /**
@@ -31,23 +36,17 @@ public class GameScreenHudController {
     private static final int COLORS_PER_PAGE = 10;
     private static final int COLUMNS = 5;
     private static final int ROWS = 2;
-    private static final float SEPARATOR_BAR_HEIGHT = 4f;
-    private static final float PAGE_INDICATOR_HEIGHT = 40f;
+    private static final float PANEL_TOP_PAD = 28f;
+    private static final float PANEL_HIDDEN_PART = 48f;
+    private static final float PAGE_INDICATOR_HEIGHT = 48f;
     private static final float DOT_SIZE = 12f;
     private static final float DOT_SPACING = 20f;
     private static final float SNAP_DURATION = 0.15f; // Faster snapping
 
-    // Colors
-    private static final Color SEPARATOR_COLOR = new Color(0.1f, 0.1f, 0.1f, 1f);
-    private static final Color PAGE_INDICATOR_BG_COLOR = new Color(1f, 1f, 1f, 1f);
-    private static final Color ACTIVE_DOT_COLOR = new Color(0.3f, 0.3f, 0.3f, 1f);
-    private static final Color INACTIVE_DOT_COLOR = new Color(0.7f, 0.7f, 0.7f, 1f);
-
     private final GameScreen gameScreen;
     private final Viewport hudViewport;
-    private final TextureRegion whitePixelTexture;
-    private final BitmapFont font16;
-    private final BitmapFont font32;
+    private final BitmapFont font;
+    private final BitmapFont selectedFont;
     private final PixelArtItem pixelArtItem;
 
     private ScrollPane hudScrollPane;
@@ -71,15 +70,13 @@ public class GameScreenHudController {
     public GameScreenHudController(
         GameScreen gameScreen,
         Viewport hudViewport,
-        TextureRegion whitePixelTexture,
-        BitmapFont font16,
-        BitmapFont font32,
+        BitmapFont font,
+        BitmapFont selectedFont,
         PixelArtItem pixelArtItem) {
         this.gameScreen = gameScreen;
         this.hudViewport = hudViewport;
-        this.whitePixelTexture = whitePixelTexture;
-        this.font16 = font16;
-        this.font32 = font32;
+        this.font = font;
+        this.selectedFont = selectedFont;
         this.pixelArtItem = pixelArtItem;
         this.hudCells = new ArrayList<>();
     }
@@ -93,10 +90,6 @@ public class GameScreenHudController {
         Table root = new Table();
         root.setFillParent(true);
         root.bottom();
-
-        // Create separator bars
-        Table topSeparatorBar = createSeparatorBar();
-        Table bottomSeparatorBar = createSeparatorBar();
 
         // Create scrollable color pages
         Table pagesTable = createColorPages();
@@ -114,45 +107,24 @@ public class GameScreenHudController {
 
         // Create page indicator
         pageIndicatorContainer = new Table();
-        pageIndicatorContainer.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
-        pageIndicatorContainer.setColor(PAGE_INDICATOR_BG_COLOR);
+        pageIndicatorContainer.setTouchable(Touchable.enabled);
         updatePageIndicator();
 
-        // Assemble HUD
-        root.add(topSeparatorBar)
-            .height(SEPARATOR_BAR_HEIGHT)
-            .expandX()
-            .fillX()
-            .row();
+        // White sheet with pixel corners at the top. It reaches below the screen,
+        // so the bottom corners are hidden.
+        Card panel = new Card();
+        panel.setTouchable(Touchable.enabled);
+        panel.padTop(PANEL_TOP_PAD);
+        panel.padBottom(PANEL_HIDDEN_PART + UiScale.safeBottom(hudViewport));
+        panel.add(hudScrollPane).height(cellSize * ROWS).expandX().fillX().row();
+        panel.add(pageIndicatorContainer).height(PAGE_INDICATOR_HEIGHT).expandX().fillX();
 
-        root.add(hudScrollPane)
-            .height(cellSize * ROWS)
-            .expandX()
-            .fillX()
-            .row();
-
-        root.add(bottomSeparatorBar)
-            .height(SEPARATOR_BAR_HEIGHT)
-            .expandX()
-            .fillX()
-            .row();
-
-        root.add(pageIndicatorContainer)
-            .height(PAGE_INDICATOR_HEIGHT)
-            .expandX()
-            .fillX();
+        root.add(panel).expandX().fillX().padBottom(-PANEL_HIDDEN_PART);
 
         // Select first color by default
         selectInitialColor();
 
         return root;
-    }
-
-    private Table createSeparatorBar() {
-        Table separatorBar = new Table();
-        separatorBar.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
-        separatorBar.setColor(SEPARATOR_COLOR);
-        return separatorBar;
     }
 
     private Table createColorPages() {
@@ -195,13 +167,14 @@ public class GameScreenHudController {
                 final int colorId = colorIndex;
 
                 if (cellColor != null) {
-                    final Cell colorCell = new Cell(gameScreen, font16, font32, true);
+                    final Cell colorCell = new Cell(gameScreen, font, selectedFont, true);
                     colorCell.setSize(cellSize, cellSize);
-                    colorCell.fill(cellColor, colorId);
+                    colorCell.fillWithoutPop(cellColor, colorId);
 
                     colorCell.addListener(new ClickListener() {
                         @Override
                         public void clicked(InputEvent event, float x, float y) {
+                            Sounds.tap();
                             handleColorSelection(colorCell, cellColor, colorId);
                         }
                     });
@@ -226,15 +199,17 @@ public class GameScreenHudController {
         pageIndicatorContainer.clear();
         pageIndicatorContainer.center();
 
-        for (int i = 0; i < totalPages; i++) {
-            Table dot = new Table();
-            dot.setBackground(new TextureRegionDrawable(new TextureRegion(whitePixelTexture)));
+        // One page needs no dots
+        if (totalPages <= 1) {
+            return;
+        }
 
+        for (int i = 0; i < totalPages; i++) {
             boolean isCurrentPage = (i == currentPage);
             float dotSizeMultiplier = isCurrentPage ? 1.2f : 1.0f;
-            Color dotColor = isCurrentPage ? ACTIVE_DOT_COLOR : INACTIVE_DOT_COLOR;
+            Color dotColor = isCurrentPage ? Theme.LILAC : Theme.LINE;
 
-            dot.setColor(dotColor);
+            Image dot = new Image(UiDrawables.solid(dotColor));
             pageIndicatorContainer.add(dot)
                 .size(DOT_SIZE * dotSizeMultiplier, DOT_SIZE * dotSizeMultiplier)
                 .padLeft(i == 0 ? 0 : DOT_SPACING / 2)
@@ -264,6 +239,38 @@ public class GameScreenHudController {
             Color[] paletteColors = pixelArtItem.getPaletteColors();
             handleColorSelection(hudCells.get(0), paletteColors[1], 1);
         }
+    }
+
+    /** Shows a check mark instead of the number on a color whose cells are all colored. */
+    public void setColorDone(int colorId, boolean done) {
+        Cell cell = findHudCell(colorId);
+        if (cell != null) {
+            cell.setDone(done);
+        }
+    }
+
+    /** Selects a color and scrolls the palette to the page it is on. */
+    public void selectColor(int colorId) {
+        Cell cell = findHudCell(colorId);
+        if (cell == null) {
+            return;
+        }
+        handleColorSelection(cell, pixelArtItem.getPaletteColors()[colorId], colorId);
+
+        int page = hudCells.indexOf(cell) / COLORS_PER_PAGE;
+        if (page != currentPage && !isSnapping) {
+            isSnapping = true;
+            snapToPosition(page * pageWidth, page);
+        }
+    }
+
+    private Cell findHudCell(int colorId) {
+        for (Cell cell : hudCells) {
+            if (cell.getColorId() == colorId) {
+                return cell;
+            }
+        }
+        return null;
     }
 
     /**
@@ -364,6 +371,12 @@ public class GameScreenHudController {
 
     public ScrollPane getScrollPane() {
         return hudScrollPane;
+    }
+
+    /** Height of the whole palette area, in HUD units. */
+    public float getHeight() {
+        float cellSize = hudViewport.getWorldWidth() / COLUMNS;
+        return PANEL_TOP_PAD + cellSize * ROWS + PAGE_INDICATOR_HEIGHT + UiScale.safeBottom(hudViewport);
     }
 
     public List<Cell> getHudCells() {

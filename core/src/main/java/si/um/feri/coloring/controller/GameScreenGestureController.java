@@ -5,11 +5,13 @@ import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.input.GestureDetector;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.scenes.scene2d.Actor;
-import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
+import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.utils.viewport.Viewport;
 
 import si.um.feri.coloring.common.GameManager;
+import si.um.feri.coloring.common.GameSettings;
 import si.um.feri.coloring.model.PixelArtItem;
 import si.um.feri.coloring.screen.GameScreen;
 import si.um.feri.coloring.ui.gameplay.Cell;
@@ -38,7 +40,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
     private final GameScreen gameScreen;
     private final Viewport gameplayViewport;
     private final Viewport hudViewport;
-    private final ScrollPane hudScrollPane;
+    private final Stage hudStage;
     private final List<Cell> gameCells;
     private final PixelArtItem pixelArtItem;
 
@@ -54,6 +56,8 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
     private float targetCameraX;
     private float targetCameraY;
     private float initialPinchZoom = 1.0f;
+    private float verticalOffsetPixels = 0f;
+    private float fitZoom; // zoom where the whole picture fits on screen
 
     // Gesture state
     private boolean gestureStartedOnHud = false;
@@ -70,7 +74,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         GameScreen gameScreen,
         Viewport gameplayViewport,
         Viewport hudViewport,
-        ScrollPane hudScrollPane,
+        Stage hudStage,
         List<Cell> gameCells,
         PixelArtItem pixelArtItem,
         int rows,
@@ -82,7 +86,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         this.gameScreen = gameScreen;
         this.gameplayViewport = gameplayViewport;
         this.hudViewport = hudViewport;
-        this.hudScrollPane = hudScrollPane;
+        this.hudStage = hudStage;
         this.gameCells = gameCells;
         this.pixelArtItem = pixelArtItem;
         this.rows = rows;
@@ -99,6 +103,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
 
         // Max zoom is 10% more than initial (allows slight zoom in)
         ZOOM_MAX = initialZoom * 1.1f;
+        fitZoom = initialZoom;
 
         // Initialize camera targets
         targetCameraX = camera.position.x;
@@ -145,7 +150,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
     public boolean touchDown(float x, float y, int pointer, int button) {
         Vector2 hudCoords = hudViewport.getWorldWidth() > 0 ?
             hudViewport.unproject(new Vector2(x, y)) : new Vector2(x, y);
-        gestureStartedOnHud = hudScrollPane.hit(hudCoords.x, hudCoords.y, true) != null;
+        gestureStartedOnHud = hudStage.hit(hudCoords.x, hudCoords.y, true) != null;
 
         isPanning = false;
         isStroking = false;
@@ -317,10 +322,19 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
                     cell.fill(gameScreen.getSelectedColor(), selectedColorId);
                     pixelArtItem.setPixelColored(row, col, selectedColorId);
                     GameManager.INSTANCE.incrementPixelsColored();
+                    gameScreen.onCellFilled(cell, selectedColorId);
+                    vibrate();
 
                     lastStrokedCell = cell;
                 }
             }
+        }
+    }
+
+    /** Short buzz when a cell gets colored. Does nothing on desktop. */
+    private void vibrate() {
+        if (GameSettings.isVibrate()) {
+            Gdx.input.vibrate(15);
         }
     }
 
@@ -366,13 +380,13 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
                 worldTop - camHalfHeight
             );
         } else {
-            targetCameraY = stageCenterY;
+            targetCameraY = stageCenterY - verticalOffsetPixels * targetZoom;
         }
     }
 
     public boolean handleCellClick(Cell cell, int row, int col) {
-        // Ignore clicks if panning or stroking was activated
-        if (isPanning || isStroking) {
+        // Ignore clicks if panning or stroking was activated, or the touch was on the HUD
+        if (isPanning || isStroking || gestureStartedOnHud) {
             return false;
         }
 
@@ -385,17 +399,37 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
             cell.fill(gameScreen.getSelectedColor(), selectedColorId);
             pixelArtItem.setPixelColored(row, col, selectedColorId);
             GameManager.INSTANCE.incrementPixelsColored();
+            gameScreen.onCellFilled(cell, selectedColorId);
+            vibrate();
             Gdx.app.log(TAG, "Cell filled with color " + selectedColorId);
             return true;
         } else if (!cell.isEmpty() && cell.getColorId() == selectedColorId) {
             cell.clear();
             pixelArtItem.clearPixel(row, col);
             GameManager.INSTANCE.decrementPixelsColored();
+            gameScreen.onCellCleared(selectedColorId);
             Gdx.app.log(TAG, "Cell cleared");
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * Zooms with the mouse wheel. The point under the cursor stays in place,
+     * like in image editors.
+     */
+    public void zoomAt(float screenX, float screenY, float amount) {
+        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+        Vector3 pointUnderCursor = camera.unproject(new Vector3(screenX, screenY, 0));
+
+        float oldZoom = targetZoom;
+        targetZoom = MathUtils.clamp(targetZoom * (1f + amount * 0.15f), ZOOM_MIN, ZOOM_MAX);
+
+        float ratio = targetZoom / oldZoom;
+        targetCameraX = pointUnderCursor.x + (targetCameraX - pointUnderCursor.x) * ratio;
+        targetCameraY = pointUnderCursor.y + (targetCameraY - pointUnderCursor.y) * ratio;
+        clampTargetCamera();
     }
 
     // Unused GestureListener methods
@@ -435,6 +469,21 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         this.currentZoom = zoom;
         this.targetZoom = zoom;
         this.initialPinchZoom = zoom;
+    }
+
+    /**
+     * Moves the picture up by this many screen pixels when it fits on screen.
+     * Used to center it between the top bar and the palette.
+     */
+    public void setVerticalOffset(float pixels) {
+        verticalOffsetPixels = pixels;
+        clampTargetCamera();
+    }
+
+    /** Smoothly zooms out so the whole picture is visible, used when it is finished. */
+    public void zoomToFit() {
+        targetZoom = fitZoom;
+        clampTargetCamera();
     }
 
     public void setTargetCamera(float x, float y) {

@@ -21,11 +21,11 @@ import si.um.feri.coloring.ui.Theme;
 
 public class BottomNavBar extends Table {
 
-    public enum Tab {GALLERY, LIBRARY, SETTINGS}
+    public enum Tab {GALLERY, LIBRARY, PROFILE}
 
     private ImageTextButton galleryBtn;
     private ImageTextButton libraryBtn;
-    private ImageTextButton settingsBtn;
+    private ImageTextButton profileBtn;
     private Image borderLine;
 
     private BottomNavUnderline underline;
@@ -81,7 +81,7 @@ public class BottomNavBar extends Table {
 
     private void createBorder() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pixmap.setColor(Theme.BORDER);
+        pixmap.setColor(Theme.LINE);
         pixmap.fill();
         Texture borderTexture = new Texture(pixmap);
         pixmap.dispose();
@@ -109,7 +109,7 @@ public class BottomNavBar extends Table {
             }
         });
 
-        settingsBtn.addListener(new ChangeListener() {
+        profileBtn.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
                 game.setScreen(game.getProfileScreen());
@@ -127,13 +127,13 @@ public class BottomNavBar extends Table {
 
         add(galleryBtn).expandX().expandY().fillX().bottom().pad(verticalPad);
         add(libraryBtn).expandX().expandY().fillX().bottom().pad(verticalPad);
-        add(settingsBtn).expandX().expandY().fillX().bottom().pad(verticalPad);
+        add(profileBtn).expandX().expandY().fillX().bottom().pad(verticalPad);
     }
 
     private void createButtons() {
         galleryBtn = createNavButton("Gallery", RegionNames.GALLERY_ICON, RegionNames.GALLERY_SELECTED_ICON);
         libraryBtn = createNavButton("Library", RegionNames.LIBRARY_ICON, RegionNames.LIBRARY_SELECTED_ICON);
-        settingsBtn = createNavButton("Profile", RegionNames.PROFILE_ICON, RegionNames.PROFILE_SELECTED_ICON);
+        profileBtn = createNavButton("Profile", RegionNames.PROFILE_ICON, RegionNames.PROFILE_SELECTED_ICON);
     }
 
     private ImageTextButton createNavButton(String text, String iconUpName, String iconSelectedName) {
@@ -165,8 +165,8 @@ public class BottomNavBar extends Table {
         TextureAtlas atlas = assetManager.get(AssetDescriptors.ICON);
         ImageTextButton.ImageTextButtonStyle style = new ImageTextButton.ImageTextButtonStyle();
 
-        style.font = game.getAssetManager().get(AssetDescriptors.FONT32);
-        style.fontColor = Theme.TEXT_MUTED;
+        style.font = game.getAssetManager().get(AssetDescriptors.BOLD32);
+        style.fontColor = Theme.INK_SOFT;
         style.imageUp = new TextureRegionDrawable(atlas.findRegion(iconUp));
         style.imageDown = style.imageUp;
         style.imageChecked = new TextureRegionDrawable(atlas.findRegion(iconSelected));
@@ -182,7 +182,7 @@ public class BottomNavBar extends Table {
 
         updateButton(galleryBtn, tab == Tab.GALLERY);
         updateButton(libraryBtn, tab == Tab.LIBRARY);
-        updateButton(settingsBtn, tab == Tab.SETTINGS);
+        updateButton(profileBtn, tab == Tab.PROFILE);
 
         enableButtonEvents();
 
@@ -213,7 +213,7 @@ public class BottomNavBar extends Table {
         switch (tab) {
             case GALLERY: cell = getCell(galleryBtn); break;
             case LIBRARY: cell = getCell(libraryBtn); break;
-            case SETTINGS: cell = getCell(settingsBtn); break;
+            case PROFILE: cell = getCell(profileBtn); break;
         }
 
         if (cell == null) return;
@@ -221,24 +221,24 @@ public class BottomNavBar extends Table {
         float x = cell.getActorX();
         float w = cell.getActorWidth();
 
-        underline.moveTo(x + w * 0.25f, w * 0.50f, Theme.ACCENT);
+        underline.moveTo(x + w * 0.25f, w * 0.50f, Theme.LILAC);
     }
 
     private void disableButtonEvents() {
         galleryBtn.setProgrammaticChangeEvents(false);
         libraryBtn.setProgrammaticChangeEvents(false);
-        settingsBtn.setProgrammaticChangeEvents(false);
+        profileBtn.setProgrammaticChangeEvents(false);
     }
 
     private void enableButtonEvents() {
         galleryBtn.setProgrammaticChangeEvents(true);
         libraryBtn.setProgrammaticChangeEvents(true);
-        settingsBtn.setProgrammaticChangeEvents(true);
+        profileBtn.setProgrammaticChangeEvents(true);
     }
 
     private void updateButton(ImageTextButton btn, boolean selected) {
         btn.setChecked(selected);
-        btn.getLabel().setColor(selected ? Theme.ACCENT : Theme.TEXT_MUTED);
+        btn.getLabel().setColor(selected ? Theme.LILAC : Theme.INK_SOFT);
 
         Cell<?> cell = btn.getCell(btn.getImage());
         if (cell != null) {

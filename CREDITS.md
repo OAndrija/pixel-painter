@@ -17,9 +17,10 @@ The level pictures in `lwjgl3/assets-raw/gameplay/` are cropped to a square and 
 | What | Source | Licence |
 |---|---|---|
 | Pixel Painter logo, app icon and intro pictures | Made for this game with an AI image generator | — |
-| Navigation and profile icons | [Material Symbols](https://github.com/google/material-design-icons) by Google, recoloured | Apache 2.0 |
+| Navigation, profile, back and check icons | [Material Symbols](https://github.com/google/material-design-icons) by Google, recoloured | Apache 2.0 |
 | Intro rainbow | Made for this game | — |
 | UI skin `flat-earth-ui` | [Raymond "Raeleus" Buckley](https://ray3k.wordpress.com/) | CC BY 4.0 |
 | Pixel font (VCR OSD Mono) | Riciery Leal | Free font |
-| Nunito font | Vernon Adams | SIL Open Font License |
+| Nunito and Nunito ExtraBold fonts | Vernon Adams | SIL Open Font License |
+| Sound effects | Made for this game from sine waves | — |
 | Desktop window icon | libGDX | Apache 2.0 |

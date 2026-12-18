@@ -8,8 +8,16 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import si.um.feri.coloring.screen.GameScreen;
+import si.um.feri.coloring.ui.Theme;
+import si.um.feri.coloring.ui.UiDrawables;
 
 public class Cell extends Actor {
+    private static final float POP_DURATION = 0.3f;
+    private static final float FILL_DURATION = 0.22f;
+    private static final float SELECT_SPEED = 14f;
+    private static final int SWATCH_PIXEL = 8;
+    private static final Color NUMBER_COLOR = new Color(0.24f, 0.2f, 0.31f, 0.8f);
+
     private final GameScreen gameScreen;
     private final BitmapFont font;
     private final BitmapFont largeFont;
@@ -21,6 +29,10 @@ public class Cell extends Actor {
     private int colorId = 0;
     private final boolean isHudCell;
     private boolean isSelected = false;
+    private boolean isDone = false; // palette color with every cell colored
+    private float popTime = 0f;
+    private float fillTime = 0f;     // counts down while the paint spreads over the cell
+    private float selectAmount = 0f; // palette only: 0 = not selected, 1 = fully selected, animated in between
 
     // Cache for text rendering (gameplay cells only)
     private GlyphLayout cachedTextLayout;
@@ -64,16 +76,94 @@ public class Cell extends Actor {
         }
     }
 
+    @Override
+    public void act(float delta) {
+        super.act(delta);
+        if (popTime > 0) {
+            popTime = Math.max(0f, popTime - delta);
+        }
+        if (fillTime > 0) {
+            fillTime = Math.max(0f, fillTime - delta);
+        }
+        if (isHudCell) {
+            float target = isSelected ? 1f : 0f;
+            selectAmount += (target - selectAmount) * Math.min(1f, SELECT_SPEED * delta);
+        }
+    }
+
+    /** Pops the cell after a delay. Used for the wave that runs over a finished picture. */
+    public void popAfter(float delay) {
+        popTime = POP_DURATION + delay;
+    }
+
+    /** Scale for the "pop" of the wave over a finished picture. 1 when not popping. */
+    public float getPopScale() {
+        if (popTime <= 0 || popTime > POP_DURATION) {
+            return 1f;
+        }
+        float progress = 1f - popTime / POP_DURATION;
+        return 1f + 0.3f * MathUtils.sin(MathUtils.PI * progress);
+    }
+
+    /** True while the paint is still spreading over a freshly colored cell. */
+    public boolean isFilling() {
+        return fillTime > 0;
+    }
+
+    /** How far the paint has spread, from 0 (just tapped) to 1 (whole cell). Eases out, fast then slow. */
+    public float getFillProgress() {
+        if (fillTime <= 0) {
+            return 1f;
+        }
+        float progress = 1f - fillTime / FILL_DURATION;
+        return 1f - (1f - progress) * (1f - progress) * (1f - progress);
+    }
+
+    /** Size of the paint while it spreads, from a small dab in the middle to the full cell. */
+    public float getFillScale() {
+        return 0.2f + 0.8f * getFillProgress();
+    }
+
+    /** The color the cell had before it was painted, drawn under the spreading paint. */
+    public Color getEmptyColor(float currentZoom, Color result) {
+        return getInterpolatedBackgroundColor(currentZoom, result);
+    }
+
     private void drawHudCell(Batch batch, float parentAlpha) {
-        // Draw background for HUD cell
-        TextureRegion whitePixel = gameScreen.getWhitePixelRegion();
-        Color cellColor = getColor();
-        batch.setColor(cellColor.r, cellColor.g, cellColor.b, cellColor.a * parentAlpha);
-        batch.draw(whitePixel, getX(), getY(), getWidth(), getHeight());
+        // The selected color lifts a little and gets a lilac frame with a small white gap.
+        // The frame grows out from behind the swatch and fades in.
+        float lift = 1f + 0.05f * selectAmount;
+        if (selectAmount > 0.01f) {
+            float frameInset = MathUtils.lerp(34f, 14f, selectAmount);
+            drawSwatch(batch, Theme.LILAC, frameInset, 1f, parentAlpha * selectAmount);
+            drawSwatch(batch, Theme.SURFACE, frameInset + 8f, 1f, parentAlpha * selectAmount);
+        }
+        drawSwatch(batch, getColor(), 34, lift, parentAlpha);
         batch.setColor(Color.WHITE);
 
-        // Draw number - no caching for HUD cells, always fresh
-        drawHudCellNumber(batch);
+        if (isDone) {
+            drawDoneIcon(batch, parentAlpha);
+        } else {
+            drawHudCellNumber(batch);
+        }
+    }
+
+    private void drawSwatch(Batch batch, Color color, float inset, float scale, float parentAlpha) {
+        float size = (Math.min(getWidth(), getHeight()) - inset * 2) * scale;
+        float x = getX() + (getWidth() - size) / 2;
+        float y = getY() + (getHeight() - size) / 2;
+
+        batch.setColor(color.r, color.g, color.b, color.a * parentAlpha);
+        UiDrawables.pixelBox(Color.WHITE, SWATCH_PIXEL).draw(batch, x, y, size, size);
+    }
+
+    private void drawDoneIcon(Batch batch, float parentAlpha) {
+        TextureRegion check = gameScreen.getCheckIcon();
+        float size = getWidth() * 0.32f;
+        Color iconColor = getContrastingTextColor();
+        batch.setColor(iconColor.r, iconColor.g, iconColor.b, parentAlpha);
+        batch.draw(check, getX() + (getWidth() - size) / 2, getY() + (getHeight() - size) / 2, size, size);
+        batch.setColor(Color.WHITE);
     }
 
     private void drawHudCellNumber(Batch batch) {
@@ -94,18 +184,6 @@ public class Cell extends Actor {
 
         // Draw text
         fontToUse.draw(batch, layout, textX, textY);
-
-        // Draw underline for selected HUD cells
-        if (isSelected) {
-            batch.setColor(textColor);
-            TextureRegion whitePixel = gameScreen.getWhitePixelRegion();
-
-            float underlineHeight = 5f;
-            float underlineY = textY - layout.height - 15;
-
-            batch.draw(whitePixel, textX, underlineY, layout.width, underlineHeight);
-            batch.setColor(Color.WHITE);
-        }
     }
 
     private Color getContrastingTextColor() {
@@ -115,8 +193,8 @@ public class Cell extends Actor {
         float brightness = (0.299f * bgColor.r + 0.587f * bgColor.g + 0.114f * bgColor.b);
 
         // Lower threshold works better for warm colors like orange/brown
-        // If bright background, use black text. If dark background, use white text.
-        return brightness > 0.4f ? Color.BLACK : Color.WHITE;
+        // If bright background, use dark text. If dark background, use white text.
+        return brightness > 0.55f ? Theme.INK : Color.WHITE;
     }
 
     /**
@@ -148,12 +226,8 @@ public class Cell extends Actor {
         }
 
         if (shouldDim && state == CellState.EMPTY) {
-            cachedDisplayColor.set(
-                displayColor.r * 0.8f,
-                displayColor.g * 0.8f,
-                displayColor.b * 0.8f,
-                displayColor.a * 0.8f
-            );
+            // Cells of the selected color are a bit darker, so they are easy to find
+            cachedDisplayColor.set(displayColor.r * 0.8f, displayColor.g * 0.8f, displayColor.b * 0.8f, displayColor.a);
         } else {
             cachedDisplayColor.set(displayColor);
         }
@@ -170,7 +244,7 @@ public class Cell extends Actor {
             updateTextLayout();
         }
 
-        font.setColor(Color.BLACK);
+        font.setColor(NUMBER_COLOR);
 
         // Calculate text position
         float textX = getX() + cachedTextX;
@@ -269,6 +343,7 @@ public class Cell extends Actor {
     public void fill(Color color, int colorId) {
         this.currentColor = color;
         this.state = CellState.FILLED;
+        fillTime = FILL_DURATION;
         setColor(color);
         lastZoomForCache = -1f; // Invalidate cache
 
@@ -329,6 +404,16 @@ public class Cell extends Actor {
 
     public void setSelected(boolean selected) {
         this.isSelected = selected;
+    }
+
+    public void setDone(boolean done) {
+        this.isDone = done;
+    }
+
+    /** Fill the cell without the paint animation, used when loading saved progress. */
+    public void fillWithoutPop(Color color, int colorId) {
+        fill(color, colorId);
+        fillTime = 0f;
     }
 
     public boolean isSelected() {

@@ -1,6 +1,8 @@
 package si.um.feri.coloring.util;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
+import com.badlogic.gdx.utils.viewport.Viewport;
 
 /**
  * Scales the UI so it looks the same on every screen size.
@@ -20,6 +22,23 @@ public class UiScale {
             return 1f;
         }
         return Math.max(DESIGN_WIDTH / width, DESIGN_HEIGHT / height);
+    }
+
+    /** Height of the notch or camera cutout at the top of the screen, in the viewport's units. 0 on desktop. */
+    public static float safeTop(Viewport viewport) {
+        return Gdx.graphics.getSafeInsetTop() * unitsPerScreenPixel(viewport);
+    }
+
+    /** Height of anything covering the bottom edge of the screen, in the viewport's units. 0 on desktop. */
+    public static float safeBottom(Viewport viewport) {
+        return Gdx.graphics.getSafeInsetBottom() * unitsPerScreenPixel(viewport);
+    }
+
+    private static float unitsPerScreenPixel(Viewport viewport) {
+        if (viewport.getScreenHeight() <= 0) {
+            return 1f;
+        }
+        return viewport.getWorldHeight() / viewport.getScreenHeight();
     }
 
     public static void update(ScreenViewport viewport, int width, int height) {

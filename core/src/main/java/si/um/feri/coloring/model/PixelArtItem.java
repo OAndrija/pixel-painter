@@ -187,6 +187,19 @@ public class PixelArtItem {
     }
 
     /**
+     * Progress as text, like "42%". Rounds up, so one colored pixel shows 1% instead of 0%,
+     * but never shows 100% before the picture is really done.
+     */
+    public String getCompletionText() {
+        float progress = getCompletionPercentage();
+        int percent = (int) Math.ceil(progress * 100);
+        if (progress < 1f) {
+            percent = Math.min(percent, 99);
+        }
+        return percent + "%";
+    }
+
+    /**
      * Check if all pixels are colored (100% complete)
      */
     public boolean isFullyColored() {
