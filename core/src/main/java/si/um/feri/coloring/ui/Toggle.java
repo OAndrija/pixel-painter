@@ -4,6 +4,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.ui.Widget;
+import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.utils.Pools;
@@ -24,6 +25,8 @@ public class Toggle extends Widget {
     private boolean checked;
     private float knobPosition; // 0 = off (left), 1 = on (right)
     private final Color trackColor = new Color();
+    private final NinePatchDrawable track = UiDrawables.pixelBox(Color.WHITE, PIXEL); // tinted when drawn
+    private final NinePatchDrawable knob = UiDrawables.pixelBox(Theme.SURFACE, PIXEL);
 
     public Toggle(boolean checked) {
         this.checked = checked;
@@ -60,13 +63,13 @@ public class Toggle extends Widget {
         trackColor.set(Theme.LINE).lerp(Theme.LILAC, knobPosition);
         trackColor.a *= parentAlpha * getColor().a;
         batch.setColor(trackColor);
-        UiDrawables.pixelBox(Color.WHITE, PIXEL).draw(batch, getX(), getY(), getWidth(), getHeight());
+        track.draw(batch, getX(), getY(), getWidth(), getHeight());
 
         float knobSize = getHeight() - KNOB_PADDING * 2;
         float knobTravel = getWidth() - KNOB_PADDING * 2 - knobSize;
         float knobX = getX() + KNOB_PADDING + knobTravel * knobPosition;
         batch.setColor(1f, 1f, 1f, parentAlpha * getColor().a);
-        UiDrawables.pixelBox(Theme.SURFACE, PIXEL).draw(batch, knobX, getY() + KNOB_PADDING, knobSize, knobSize);
+        knob.draw(batch, knobX, getY() + KNOB_PADDING, knobSize, knobSize);
     }
 
     @Override

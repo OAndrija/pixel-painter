@@ -8,10 +8,8 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
-import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Stage;
-import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.actions.Actions;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
@@ -20,7 +18,6 @@ import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
-import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ObjectMap;
@@ -57,7 +54,6 @@ public class GalleryScreen extends ScreenAdapter {
     private static final int ITEMS_PER_ROW = 2;
     private static final float CARD_GAP = 32f;
     private static final float CARD_PADDING = 20f;
-    private static final float PREVIEW_SIZE = 480f;
     private static final float SECTION_GAP = 56f;
 
     // ==================== TEXTURES ====================
@@ -389,33 +385,10 @@ public class GalleryScreen extends ScreenAdapter {
         return card;
     }
 
-    /** Preview that only generates its texture once it scrolls into view. */
-    private Image createPreviewImage(final PixelArtItem item) {
-        return new Image() {
-            private boolean textureLoaded = false;
-
-            @Override
-            public void act(float delta) {
-                super.act(delta);
-
-                if (!textureLoaded && isVisible() && getStage() != null) {
-                    float y = localToStageCoordinates(new Vector2()).y;
-                    if (y + getHeight() > 0 && y < getStage().getHeight()) {
-                        loadTexture();
-                    }
-                }
-            }
-
-            private void loadTexture() {
-                Texture texture = getOrGeneratePreviewTexture(item, (int) PREVIEW_SIZE);
-                if (texture != null) {
-                    setDrawable(new TextureRegionDrawable(new TextureRegion(texture)));
-                    textureLoaded = true;
-                }
-            }
-        };
+    private Image createPreviewImage(PixelArtItem item) {
+        Texture texture = getOrGeneratePreviewTexture(item);
+        return texture != null ? new Image(texture) : new Image();
     }
-
 
     private void handleItemClick(PixelArtItem item) {
         if (item.isLocked()) {
@@ -691,16 +664,16 @@ public class GalleryScreen extends ScreenAdapter {
     }
 
     public Texture getPreviewTexture(PixelArtItem item) {
-        return getOrGeneratePreviewTexture(item, (int) PREVIEW_SIZE);
+        return getOrGeneratePreviewTexture(item);
     }
 
-    private Texture getOrGeneratePreviewTexture(PixelArtItem item, int maxSize) {
+    private Texture getOrGeneratePreviewTexture(PixelArtItem item) {
         Texture cachedTexture = previewTextureCache.get(item.getId());
         if (cachedTexture != null) {
             return cachedTexture;
         }
 
-        Texture newTexture = generatePreviewTexture(item, maxSize);
+        Texture newTexture = generatePreviewTexture(item);
         if (newTexture != null) {
             previewTextureCache.put(item.getId(), newTexture);
         }
@@ -708,70 +681,50 @@ public class GalleryScreen extends ScreenAdapter {
         return newTexture;
     }
 
-    private Texture generatePreviewTexture(PixelArtItem item, int maxSize) {
-        if (!item.isLoaded()) return null;
-
-        try {
-            float pixelSize = Math.min(
-                (float)maxSize / item.getPixelArtData().width,
-                (float)maxSize / item.getPixelArtData().height
-            );
-
-            Pixmap pixmap = new Pixmap(maxSize, maxSize, Pixmap.Format.RGBA8888);
-            pixmap.setColor(0, 0, 0, 0);
-            pixmap.fill();
-
-            float totalWidth = item.getPixelArtData().width * pixelSize;
-            float totalHeight = item.getPixelArtData().height * pixelSize;
-            int offsetX = (int)((maxSize - totalWidth) / 2f);
-            int offsetY = (int)((maxSize - totalHeight) / 2f);
-
-            for (int y = 0; y < item.getPixelArtData().height; y++) {
-                for (int x = 0; x < item.getPixelArtData().width; x++) {
-                    int colorIndex = item.getPixelArtData().pixelData[y][x];
-
-                    if (colorIndex <= 0) continue;
-
-                    int pixelX = offsetX + (int)(x * pixelSize);
-                    int pixelY = offsetY + (int)(y * pixelSize);
-
-                    Color drawColor;
-
-                    if (item.isPixelColored(y, x)) {
-                        Integer userColorId = item.getPixelColorId(y, x);
-
-                        if (userColorId != null && userColorId > 0 && userColorId < item.getPaletteColors().length) {
-                            drawColor = item.getPaletteColors()[userColorId];
-                        } else {
-                            continue;
-                        }
-                    } else {
-                        if (colorIndex > 0 && colorIndex < item.getPaletteColors().length) {
-                            Color targetColor = item.getPaletteColors()[colorIndex];
-                            if (targetColor != null) {
-                                float luminance = 0.299f * targetColor.r + 0.587f * targetColor.g + 0.114f * targetColor.b;
-                                drawColor = new Color(luminance, luminance, luminance, 1.0f);
-                            } else {
-                                continue;
-                            }
-                        } else {
-                            continue;
-                        }
-                    }
-
-                    pixmap.setColor(drawColor);
-                    pixmap.fillRectangle(pixelX, pixelY, (int)Math.ceil(pixelSize), (int)Math.ceil(pixelSize));
-                }
-            }
-
-            Texture texture = new Texture(pixmap);
-            pixmap.dispose();
-
-            return texture;
-
-        } catch (Exception e) {
-            Gdx.app.error(TAG, "Error generating preview for " + item.getDisplayName(), e);
+    /**
+     * The picture as it is now: colored cells in color, the rest in grey.
+     * One texture pixel per cell, drawn with sharp (nearest) filtering, so it is tiny and quick to make.
+     */
+    private Texture generatePreviewTexture(PixelArtItem item) {
+        if (!item.isLoaded()) {
             return null;
         }
+
+        int width = item.getPixelArtData().width;
+        int height = item.getPixelArtData().height;
+        int[][] pixelData = item.getPixelArtData().pixelData;
+        Color[] palette = item.getPaletteColors();
+
+        Pixmap pixmap = new Pixmap(width, height, Pixmap.Format.RGBA8888);
+        pixmap.setBlending(Pixmap.Blending.None);
+        pixmap.setColor(Color.CLEAR); // the background stays transparent
+        pixmap.fill();
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int colorId = pixelData[y][x];
+                if (colorId <= 0 || colorId >= palette.length || palette[colorId] == null) {
+                    continue;
+                }
+
+                Integer paintedColorId = item.isPixelColored(y, x) ? item.getPixelColorId(y, x) : null;
+                if (paintedColorId != null && paintedColorId > 0 && paintedColorId < palette.length
+                    && palette[paintedColorId] != null) {
+                    pixmap.drawPixel(x, y, Color.rgba8888(palette[paintedColorId]));
+                } else {
+                    pixmap.drawPixel(x, y, greyOf(palette[colorId]));
+                }
+            }
+        }
+
+        Texture texture = new Texture(pixmap);
+        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        pixmap.dispose();
+        return texture;
+    }
+
+    /** A color turned to grey by its brightness, as one RGBA8888 int for the pixmap. */
+    private static int greyOf(Color color) {
+        float luminance = 0.299f * color.r + 0.587f * color.g + 0.114f * color.b;
+        return Color.rgba8888(luminance, luminance, luminance, 1f);
     }
 }

@@ -3,6 +3,7 @@ package si.um.feri.coloring.controller;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Touchable;
@@ -18,11 +19,10 @@ import java.util.List;
 import si.um.feri.coloring.util.UiScale;
 import si.um.feri.coloring.common.Sounds;
 import si.um.feri.coloring.model.PixelArtItem;
-import si.um.feri.coloring.screen.GameScreen;
 import si.um.feri.coloring.ui.Card;
 import si.um.feri.coloring.ui.Theme;
 import si.um.feri.coloring.ui.UiDrawables;
-import si.um.feri.coloring.ui.gameplay.Cell;
+import si.um.feri.coloring.ui.gameplay.PaletteSwatch;
 
 /**
  * Manages the color palette HUD at the bottom of the game screen.
@@ -43,15 +43,15 @@ public class GameScreenHudController {
     private static final float DOT_SPACING = 20f;
     private static final float SNAP_DURATION = 0.15f; // Faster snapping
 
-    private final GameScreen gameScreen;
     private final Viewport hudViewport;
     private final BitmapFont font;
     private final BitmapFont selectedFont;
+    private final TextureRegion checkIcon;
     private final PixelArtItem pixelArtItem;
 
     private ScrollPane hudScrollPane;
     private Table pageIndicatorContainer;
-    private List<Cell> hudCells;
+    private final List<PaletteSwatch> swatches = new ArrayList<>();
 
     private float pageWidth;
     private int totalPages;
@@ -59,6 +59,10 @@ public class GameScreenHudController {
     private int targetPage = 0;
     private boolean isSnapping = false;
     private float lastScrollX = 0f;
+    private float snapStartX;
+    private float snapTargetX;
+    private float snapTime;
+    private int snapPage;
 
     // Callbacks
     private ColorSelectionListener colorSelectionListener;
@@ -68,17 +72,16 @@ public class GameScreenHudController {
     }
 
     public GameScreenHudController(
-        GameScreen gameScreen,
         Viewport hudViewport,
         BitmapFont font,
         BitmapFont selectedFont,
+        TextureRegion checkIcon,
         PixelArtItem pixelArtItem) {
-        this.gameScreen = gameScreen;
         this.hudViewport = hudViewport;
         this.font = font;
         this.selectedFont = selectedFont;
+        this.checkIcon = checkIcon;
         this.pixelArtItem = pixelArtItem;
-        this.hudCells = new ArrayList<>();
     }
 
     /**
@@ -167,20 +170,17 @@ public class GameScreenHudController {
                 final int colorId = colorIndex;
 
                 if (cellColor != null) {
-                    final Cell colorCell = new Cell(gameScreen, font, selectedFont, true);
-                    colorCell.setSize(cellSize, cellSize);
-                    colorCell.fillWithoutPop(cellColor, colorId);
-
-                    colorCell.addListener(new ClickListener() {
+                    final PaletteSwatch swatch = new PaletteSwatch(cellColor, colorId, font, selectedFont, checkIcon);
+                    swatch.addListener(new ClickListener() {
                         @Override
                         public void clicked(InputEvent event, float x, float y) {
                             Sounds.tap();
-                            handleColorSelection(colorCell, cellColor, colorId);
+                            handleColorSelection(swatch, cellColor, colorId);
                         }
                     });
 
-                    page.add(colorCell).size(cellSize, cellSize);
-                    hudCells.add(colorCell);
+                    page.add(swatch).size(cellSize, cellSize);
+                    swatches.add(swatch);
                 }
 
                 colorIndex++;
@@ -217,14 +217,10 @@ public class GameScreenHudController {
         }
     }
 
-    private void handleColorSelection(Cell colorCell, Color color, int colorId) {
-        // Deselect all cells
-        for (Cell cell : hudCells) {
-            cell.setSelected(false);
+    private void handleColorSelection(PaletteSwatch selectedSwatch, Color color, int colorId) {
+        for (PaletteSwatch swatch : swatches) {
+            swatch.setSelected(swatch == selectedSwatch);
         }
-
-        // Select the clicked cell
-        colorCell.setSelected(true);
 
         // Notify listener
         if (colorSelectionListener != null) {
@@ -235,39 +231,38 @@ public class GameScreenHudController {
     }
 
     private void selectInitialColor() {
-        if (!hudCells.isEmpty()) {
+        if (!swatches.isEmpty()) {
             Color[] paletteColors = pixelArtItem.getPaletteColors();
-            handleColorSelection(hudCells.get(0), paletteColors[1], 1);
+            handleColorSelection(swatches.get(0), paletteColors[1], 1);
         }
     }
 
     /** Shows a check mark instead of the number on a color whose cells are all colored. */
     public void setColorDone(int colorId, boolean done) {
-        Cell cell = findHudCell(colorId);
-        if (cell != null) {
-            cell.setDone(done);
+        PaletteSwatch swatch = findSwatch(colorId);
+        if (swatch != null) {
+            swatch.setDone(done);
         }
     }
 
     /** Selects a color and scrolls the palette to the page it is on. */
     public void selectColor(int colorId) {
-        Cell cell = findHudCell(colorId);
-        if (cell == null) {
+        PaletteSwatch swatch = findSwatch(colorId);
+        if (swatch == null) {
             return;
         }
-        handleColorSelection(cell, pixelArtItem.getPaletteColors()[colorId], colorId);
+        handleColorSelection(swatch, pixelArtItem.getPaletteColors()[colorId], colorId);
 
-        int page = hudCells.indexOf(cell) / COLORS_PER_PAGE;
+        int page = swatches.indexOf(swatch) / COLORS_PER_PAGE;
         if (page != currentPage && !isSnapping) {
-            isSnapping = true;
             snapToPosition(page * pageWidth, page);
         }
     }
 
-    private Cell findHudCell(int colorId) {
-        for (Cell cell : hudCells) {
-            if (cell.getColorId() == colorId) {
-                return cell;
+    private PaletteSwatch findSwatch(int colorId) {
+        for (PaletteSwatch swatch : swatches) {
+            if (swatch.getColorId() == colorId) {
+                return swatch;
             }
         }
         return null;
@@ -288,8 +283,8 @@ public class GameScreenHudController {
 
         float currentScrollX = hudScrollPane.getScrollX();
 
-        // During snapping, enforce the target
         if (isSnapping) {
+            updateSnap(delta);
             return;
         }
 
@@ -334,37 +329,32 @@ public class GameScreenHudController {
 
         // Snap if not already at target
         if (distance > 1f) {
-            isSnapping = true;
             snapToPosition(targetScrollX, targetPage);
         }
     }
 
-    private void snapToPosition(final float targetX, final int newPage) {
-        final float startX = hudScrollPane.getScrollX();
-        final float distance = targetX - startX;
-        final float[] elapsed = {0f};
+    private void snapToPosition(float targetX, int page) {
+        snapStartX = hudScrollPane.getScrollX();
+        snapTargetX = targetX;
+        snapPage = page;
+        snapTime = 0f;
+        isSnapping = true;
+    }
 
-        com.badlogic.gdx.utils.Timer.schedule(new com.badlogic.gdx.utils.Timer.Task() {
-            @Override
-            public void run() {
-                elapsed[0] += 0.016f;
-                float progress = Math.min(elapsed[0] / SNAP_DURATION, 1f);
+    /** Moves the palette towards the page it snaps to. Runs every frame, so it is smooth at any refresh rate. */
+    private void updateSnap(float delta) {
+        snapTime += delta;
+        float progress = Math.min(snapTime / SNAP_DURATION, 1f);
 
-                // Quartic ease-out for more aggressive snapping
-                float easedProgress = 1f - (float) Math.pow(1f - progress, 4);
-                float newScrollX = startX + (distance * easedProgress);
+        // Quartic ease-out, so the page settles quickly
+        float easedProgress = 1f - (float) Math.pow(1f - progress, 4);
+        hudScrollPane.setScrollX(snapStartX + (snapTargetX - snapStartX) * easedProgress);
 
-                hudScrollPane.setScrollX(newScrollX);
-
-                if (progress >= 1f) {
-                    hudScrollPane.setScrollX(targetX);
-                    currentPage = newPage;
-                    updatePageIndicator();
-                    isSnapping = false;
-                    this.cancel();
-                }
-            }
-        }, 0f, 0.016f);
+        if (progress >= 1f) {
+            currentPage = snapPage;
+            updatePageIndicator();
+            isSnapping = false;
+        }
     }
 
     // Getters and setters
@@ -377,10 +367,6 @@ public class GameScreenHudController {
     public float getHeight() {
         float cellSize = hudViewport.getWorldWidth() / COLUMNS;
         return PANEL_TOP_PAD + cellSize * ROWS + PAGE_INDICATOR_HEIGHT + UiScale.safeBottom(hudViewport);
-    }
-
-    public List<Cell> getHudCells() {
-        return hudCells;
     }
 
     public void setColorSelectionListener(ColorSelectionListener listener) {

@@ -10,14 +10,16 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.input.GestureDetector;
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
-import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.actions.Actions;
@@ -26,13 +28,9 @@ import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.utils.Array;
-import com.badlogic.gdx.utils.ObjectMap;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
-
-import java.util.ArrayList;
-import java.util.List;
 
 import si.um.feri.coloring.ColoringGame;
 import si.um.feri.coloring.assets.AssetDescriptors;
@@ -63,6 +61,8 @@ public class GameScreen extends ScreenAdapter {
     private static final float MIN_CELL_SIZE = 60f;
     private static final float BORDER_WIDTH = 1f;
     private static final Color BORDER_COLOR = new Color(0.42f, 0.31f, 0.55f, 0.25f);
+    private static final Color NUMBER_COLOR = new Color(0.24f, 0.2f, 0.31f, 0.8f);
+    private static final float NUMBERS_VISIBLE_ZOOM = 1.2f;
     private static final float TOP_BAR_MARGIN = 24f;
     private static final float WAVE_DURATION = 1.2f;
     private static final float POPUP_DELAY = 1.8f;
@@ -75,7 +75,6 @@ public class GameScreen extends ScreenAdapter {
     private Viewport gameplayViewport;
     private ScreenViewport hudViewport;
 
-    private Stage gameplayStage;
     private Stage hudStage;
     private TextureRegion whitePixelRegion;
 
@@ -92,10 +91,19 @@ public class GameScreen extends ScreenAdapter {
     private int columns;
     private float cellSize;
 
-    private Table gridTable;
-    private List<Cell> gameCells;
+    private Cell[] cells; // row by row, the cell at (row, column) is cells[row * columns + column]
+    private final Array<Cell> animatingCells = new Array<>(false, 64);
+    private float gridLeft;
+    private float gridBottom;
+    private GlyphLayout[] numberLayouts; // the number of each color, laid out once
 
-    private Texture borderTexture;
+    // Cells the camera can see, updated every frame before drawing
+    private int firstVisibleRow;
+    private int lastVisibleRow;
+    private int firstVisibleColumn;
+    private int lastVisibleColumn;
+    private final Vector2 touchPoint = new Vector2();
+
     private boolean showBorders;
 
     private GameScreenGestureController gestureController;
@@ -103,22 +111,16 @@ public class GameScreen extends ScreenAdapter {
     private GameTopBar topBar;
     private Confetti confetti;
     private final PaintSplash paintSplash = new PaintSplash();
-    private final Color emptyColor = new Color();
     private Texture finishedPictureTexture;
 
     // How many cells of each palette color are still empty
     private int[] remainingByColor;
     private float secondsSinceLastTick;
 
-    private final Array<Cell> visibleCells = new Array<>(false, 256);
-    private final ObjectMap<Color, Array<Cell>> cellsByColor = new ObjectMap<>();
-    private final Array<Array<Cell>> cellArrayPool = new Array<>();
-
     public GameScreen(ColoringGame game, PixelArtItem pixelArtItem) {
         this.game = game;
         this.assetManager = game.getAssetManager();
         this.pixelArtItem = pixelArtItem;
-        this.gameCells = new ArrayList<>();
 
         if (!pixelArtItem.isLoaded()) {
             throw new IllegalArgumentException("PixelArtItem must be loaded before creating GameScreen");
@@ -133,16 +135,15 @@ public class GameScreen extends ScreenAdapter {
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
 
         gameplayViewport = new ScreenViewport();
+        gameplayViewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
         hudViewport = new ScreenViewport();
         hudViewport.setUnitsPerPixel(UiScale.unitsPerPixel(Gdx.graphics.getWidth(), Gdx.graphics.getHeight()));
 
-        gameplayStage = new Stage(gameplayViewport, game.getBatch());
         hudStage = new Stage(hudViewport, game.getBatch());
 
         cellFont = assetManager.get(AssetDescriptors.FONT16);
         gameplayAtlas = assetManager.get(AssetDescriptors.GAMEPLAY);
 
-        createBorderTexture();
         showBorders = GameSettings.isShowGrid();
 
         whitePixelRegion = gameplayAtlas.findRegion(RegionNames.CELL_PIXEL_WHITE);
@@ -158,21 +159,23 @@ public class GameScreen extends ScreenAdapter {
         Gdx.app.log(TAG, "Grid dimensions: " + columns + "x" + rows);
 
         // Calculate cell size
-        float screenFitCellSize = Math.min(
-            gameplayStage.getWidth() / columns,
-            gameplayStage.getHeight() / rows
-        ) * 0.85f;
+        float worldWidth = gameplayViewport.getWorldWidth();
+        float worldHeight = gameplayViewport.getWorldHeight();
+        float screenFitCellSize = Math.min(worldWidth / columns, worldHeight / rows) * 0.85f;
 
         cellSize = Math.max(MIN_CELL_SIZE, screenFitCellSize);
 
         OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
-        camera.position.set(gameplayStage.getWidth() / 2, gameplayStage.getHeight() / 2, 0);
+        camera.position.set(worldWidth / 2, worldHeight / 2, 0);
         camera.update();
 
-        // Create game grid
+        // The picture is centered in the world
+        gridLeft = (worldWidth - columns * cellSize) / 2f;
+        gridBottom = (worldHeight - rows * cellSize) / 2f;
+
         remainingByColor = new int[pixelArtItem.getPaletteColors().length];
-        gridTable = createGameGrid(cellSize);
-        gameplayStage.addActor(gridTable);
+        createCells();
+        createNumberLayouts();
 
         // Create HUD (top bar and color palette), this also creates the gesture controller
         createTopBar();
@@ -185,27 +188,6 @@ public class GameScreen extends ScreenAdapter {
 
         // Set up input processing
         setupInput();
-
-        // Add Android BACK button listener to gameplay stage
-        gameplayStage.addListener(new InputListener() {
-            @Override
-            public boolean keyDown(InputEvent event, int keycode) {
-                if (keycode == Input.Keys.BACK) {
-                    Gdx.app.log(TAG, "Android BACK pressed - saving and returning to gallery");
-                    handleBackButton();
-                    return true;
-                }
-                return false;
-            }
-        });
-    }
-
-    private void createBorderTexture() {
-        Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pixmap.setColor(BORDER_COLOR);
-        pixmap.fill();
-        borderTexture = new Texture(pixmap);
-        pixmap.dispose();
     }
 
     private void createWhitePixelTextureFallback() {
@@ -220,8 +202,17 @@ public class GameScreen extends ScreenAdapter {
     private void setupInput() {
         GestureDetector gestureDetector = new GestureDetector(gestureController);
 
-        // Mouse wheel zoom, for playing on desktop
-        InputAdapter mouseWheel = new InputAdapter() {
+        // Android back button, and mouse wheel zoom for playing on desktop
+        InputAdapter keysAndWheel = new InputAdapter() {
+            @Override
+            public boolean keyDown(int keycode) {
+                if (keycode == Input.Keys.BACK) {
+                    handleBackButton();
+                    return true;
+                }
+                return false;
+            }
+
             @Override
             public boolean scrolled(float amountX, float amountY) {
                 gestureController.zoomAt(Gdx.input.getX(), Gdx.input.getY(), amountY);
@@ -231,9 +222,8 @@ public class GameScreen extends ScreenAdapter {
 
         InputMultiplexer multiplexer = new InputMultiplexer(
             hudStage,
-            mouseWheel,
-            gestureDetector,
-            gameplayStage
+            keysAndWheel,
+            gestureDetector
         );
         Gdx.input.setInputProcessor(multiplexer);
     }
@@ -275,8 +265,11 @@ public class GameScreen extends ScreenAdapter {
 
     /** Called by the gesture controller when the player colors a cell. */
     public void onCellFilled(Cell cell, int colorId) {
-        paintSplash.splash(cell.getX() + cell.getWidth() / 2, cell.getY() + cell.getHeight() / 2,
-            cell.getWidth(), cell.getColor());
+        paintSplash.splash(getCellX(cell) + cellSize / 2, getCellY(cell) + cellSize / 2,
+            cellSize, cell.getPaintColor());
+        if (!animatingCells.contains(cell, true)) {
+            animatingCells.add(cell);
+        }
 
         remainingByColor[colorId]--;
         topBar.setProgress(pixelArtItem);
@@ -354,11 +347,11 @@ public class GameScreen extends ScreenAdapter {
         float centerColumn = (columns - 1) / 2f;
         float maxDistance = (float) Math.hypot(centerRow, centerColumn);
 
-        for (int i = 0; i < gameCells.size(); i++) {
-            int row = i / columns;
-            int column = i % columns;
-            float distance = (float) Math.hypot(row - centerRow, column - centerColumn);
-            gameCells.get(i).popAfter(distance / maxDistance * WAVE_DURATION);
+        animatingCells.clear();
+        for (Cell cell : cells) {
+            float distance = (float) Math.hypot(cell.getRow() - centerRow, cell.getColumn() - centerColumn);
+            cell.popAfter(distance / maxDistance * WAVE_DURATION);
+            animatingCells.add(cell);
         }
     }
 
@@ -458,69 +451,67 @@ public class GameScreen extends ScreenAdapter {
         }
     }
 
-    private Table createGameGrid(float cellSize) {
-        Table grid = new Table();
-        grid.defaults().size(cellSize);
-        grid.setFillParent(true);
-
+    private void createCells() {
         int[][] pixelData = pixelArtItem.getPixelArtData().pixelData;
         Color[] paletteColors = pixelArtItem.getPaletteColors();
-        Integer[][] userProgress = pixelArtItem.getUserProgress();
 
+        cells = new Cell[rows * columns];
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
-                final int finalRow = row;
-                final int finalCol = column;
-
-                final Cell cell = new Cell(this, cellFont, cellFont, false);
-                cell.setSize(cellSize, cellSize);
-
                 int colorId = pixelData[row][column];
-                cell.setColorId(colorId);
-                if (colorId > 0 && !pixelArtItem.isPixelColored(row, column)) {
-                    remainingByColor[colorId]++;
-                }
-
-                if (colorId > 0 && colorId < paletteColors.length) {
-                    Color targetColor = paletteColors[colorId];
-                    if (targetColor != null) {
-                        cell.setTargetColor(targetColor);
-                    }
-                }
+                Color targetColor = colorId > 0 && colorId < paletteColors.length ? paletteColors[colorId] : null;
+                Cell cell = new Cell(row, column, colorId, targetColor);
 
                 // Restore user progress
-                if (userProgress != null && pixelArtItem.isPixelColored(row, column)) {
+                if (pixelArtItem.isPixelColored(row, column)) {
                     Integer savedColorId = pixelArtItem.getPixelColorId(row, column);
-                    if (savedColorId != null && savedColorId < paletteColors.length) {
-                        Color savedColor = paletteColors[savedColorId];
-                        if (savedColor != null) {
-                            cell.fillWithoutPop(savedColor, savedColorId);
-                        }
+                    if (savedColorId != null && savedColorId < paletteColors.length && paletteColors[savedColorId] != null) {
+                        cell.fillWithoutAnimation(paletteColors[savedColorId]);
                     }
                 }
 
-                cell.addListener(new ClickListener() {
-                    @Override
-                    public void clicked(InputEvent event, float x, float y) {
-                        gestureController.handleCellClick(cell, finalRow, finalCol);
-                    }
-                });
-
-                grid.add(cell).size(cellSize, cellSize);
-                gameCells.add(cell);
+                if (colorId > 0 && cell.isEmpty()) {
+                    remainingByColor[colorId]++;
+                }
+                cells[row * columns + column] = cell;
             }
-            grid.row();
         }
+    }
 
-        return grid;
+    private void createNumberLayouts() {
+        cellFont.setColor(NUMBER_COLOR);
+        numberLayouts = new GlyphLayout[pixelArtItem.getPaletteColors().length];
+        for (int colorId = 1; colorId < numberLayouts.length; colorId++) {
+            numberLayouts[colorId] = new GlyphLayout(cellFont, String.valueOf(colorId));
+        }
+    }
+
+    /** The cell under a point on the screen, or null if the point is outside the picture. */
+    public Cell findCellAt(float screenX, float screenY) {
+        gameplayViewport.unproject(touchPoint.set(screenX, screenY));
+        int column = (int) Math.floor((touchPoint.x - gridLeft) / cellSize);
+        int rowFromBottom = (int) Math.floor((touchPoint.y - gridBottom) / cellSize);
+        if (column < 0 || column >= columns || rowFromBottom < 0 || rowFromBottom >= rows) {
+            return null;
+        }
+        return cells[(rows - 1 - rowFromBottom) * columns + column];
+    }
+
+    // Row 0 is the top row of the picture
+    private float getCellX(Cell cell) {
+        return gridLeft + cell.getColumn() * cellSize;
+    }
+
+    private float getCellY(Cell cell) {
+        return gridBottom + (rows - 1 - cell.getRow()) * cellSize;
     }
 
     private void createHud() {
         gameScreenHudController = new GameScreenHudController(
-            this,
             hudViewport,
             assetManager.get(AssetDescriptors.BOLD44),
             assetManager.get(AssetDescriptors.BOLD44),
+            assetManager.get(AssetDescriptors.ICON).findRegion(RegionNames.CHECK_ICON),
             pixelArtItem
         );
 
@@ -540,7 +531,6 @@ public class GameScreen extends ScreenAdapter {
             gameplayViewport,
             hudViewport,
             hudStage,
-            gameCells,
             pixelArtItem,
             this.rows,
             this.columns,
@@ -548,52 +538,6 @@ public class GameScreen extends ScreenAdapter {
             worldPaddingSides,
             worldPaddingBottom
         );
-    }
-
-    private void drawCellBorders() {
-        if (!showBorders || borderTexture == null || gestureController.getCurrentZoom() > BORDER_VISIBLE_ZOOM) {
-            return;
-        }
-
-        float zoomProgress = (BORDER_VISIBLE_ZOOM - gestureController.getCurrentZoom()) / BORDER_VISIBLE_ZOOM;
-        float dynamicBorderWidth = BORDER_WIDTH * MathUtils.clamp(zoomProgress, 0.3f, 1f);
-
-        float MIN_BORDER_WIDTH = 0.8f;
-        if (dynamicBorderWidth < MIN_BORDER_WIDTH) {
-            dynamicBorderWidth = MIN_BORDER_WIDTH;
-        }
-
-        game.getBatch().setProjectionMatrix(gameplayStage.getCamera().combined);
-        game.getBatch().begin();
-
-        OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
-        float camLeft = camera.position.x - camera.viewportWidth * camera.zoom / 2;
-        float camRight = camera.position.x + camera.viewportWidth * camera.zoom / 2;
-        float camBottom = camera.position.y - camera.viewportHeight * camera.zoom / 2;
-        float camTop = camera.position.y + camera.viewportHeight * camera.zoom / 2;
-
-        for (Cell cell : gameCells) {
-            if (cell.isEmpty() && cell.getColorId() > 0) {
-                float x = cell.getX();
-                float y = cell.getY();
-                float width = cell.getWidth();
-                float height = cell.getHeight();
-
-                if (x + width < camLeft || x > camRight ||
-                    y + height < camBottom || y > camTop) {
-                    continue;
-                }
-
-                game.getBatch().draw(borderTexture, x, y + height - dynamicBorderWidth,
-                    width, dynamicBorderWidth);
-                game.getBatch().draw(borderTexture, x, y, width, dynamicBorderWidth);
-                game.getBatch().draw(borderTexture, x, y, dynamicBorderWidth, height);
-                game.getBatch().draw(borderTexture, x + width - dynamicBorderWidth, y,
-                    dynamicBorderWidth, height);
-            }
-        }
-
-        game.getBatch().end();
     }
 
     @Override
@@ -608,21 +552,20 @@ public class GameScreen extends ScreenAdapter {
 
         countTimeColoring(delta);
         gestureController.update(delta);
-
-        gameplayStage.act(delta);
-        gameplayStage.getViewport().apply();
-
-        drawCellBackgroundsBatched();
-
-        gameplayStage.draw();
-
-        drawCellBorders();
-
+        updateAnimatingCells(delta);
         paintSplash.update(delta, cellSize);
-        game.getBatch().setProjectionMatrix(gameplayStage.getCamera().combined);
-        game.getBatch().begin();
-        paintSplash.draw(game.getBatch(), whitePixelRegion);
-        game.getBatch().end();
+
+        gameplayViewport.apply();
+        Batch batch = game.getBatch();
+        batch.setProjectionMatrix(gameplayViewport.getCamera().combined);
+        batch.begin();
+        findVisibleCells();
+        drawCells(batch);
+        drawNumbers(batch);
+        drawCellBorders(batch);
+        paintSplash.draw(batch, whitePixelRegion);
+        batch.setColor(Color.WHITE);
+        batch.end();
 
         if (gameScreenHudController != null) {
             gameScreenHudController.update(delta);
@@ -642,104 +585,116 @@ public class GameScreen extends ScreenAdapter {
         }
     }
 
-    private void drawCellBackgroundsBatched() {
+    /** Only the few cells that were just painted, or are in the finish wave, need updating. */
+    private void updateAnimatingCells(float delta) {
+        for (int i = animatingCells.size - 1; i >= 0; i--) {
+            if (!animatingCells.get(i).update(delta)) {
+                animatingCells.removeIndex(i);
+            }
+        }
+    }
+
+    /** Works out which rows and columns are on screen, so only those get drawn. */
+    private void findVisibleCells() {
         OrthographicCamera camera = (OrthographicCamera) gameplayViewport.getCamera();
+        float halfWidth = camera.viewportWidth * camera.zoom / 2f;
+        float halfHeight = camera.viewportHeight * camera.zoom / 2f;
 
-        float bufferMultiplier = 1.5f;
-        float camHalfWidth = camera.viewportWidth * camera.zoom * bufferMultiplier / 2f;
-        float camHalfHeight = camera.viewportHeight * camera.zoom * bufferMultiplier / 2f;
+        // One extra cell on each side, the finish wave makes cells a bit bigger than they are
+        firstVisibleColumn = (int) Math.floor((camera.position.x - halfWidth - gridLeft) / cellSize) - 1;
+        lastVisibleColumn = (int) Math.floor((camera.position.x + halfWidth - gridLeft) / cellSize) + 1;
+        int bottomRow = (int) Math.floor((camera.position.y - halfHeight - gridBottom) / cellSize) - 1;
+        int topRow = (int) Math.floor((camera.position.y + halfHeight - gridBottom) / cellSize) + 1;
 
-        float camLeft = camera.position.x - camHalfWidth;
-        float camRight = camera.position.x + camHalfWidth;
-        float camBottom = camera.position.y - camHalfHeight;
-        float camTop = camera.position.y + camHalfHeight;
+        firstVisibleColumn = MathUtils.clamp(firstVisibleColumn, 0, columns - 1);
+        lastVisibleColumn = MathUtils.clamp(lastVisibleColumn, 0, columns - 1);
+        // Rows count from the top of the picture
+        firstVisibleRow = MathUtils.clamp(rows - 1 - topRow, 0, rows - 1);
+        lastVisibleRow = MathUtils.clamp(rows - 1 - bottomRow, 0, rows - 1);
+    }
 
-        visibleCells.clear();
-        cellsByColor.clear();
+    private void drawCells(Batch batch) {
+        // Empty cells are white when zoomed in and fade to their grey shade when zoomed out
+        float greyAmount = MathUtils.clamp((getCurrentZoom() - 0.6f) / 0.9f, 0f, 1f);
 
-        float currentZoom = gestureController.getCurrentZoom();
-
-        for (int i = 0, n = gameCells.size(); i < n; i++) {
-            Cell cell = gameCells.get(i);
-            if (cell.getColorId() == 0) {
-                continue; // background around the picture, the paper shows through
-            }
-
-            float x = cell.getX();
-            float y = cell.getY();
-            float width = cell.getWidth();
-            float height = cell.getHeight();
-
-            if (x + width < camLeft || x > camRight ||
-                y + height < camBottom || y > camTop) {
-                continue;
-            }
-
-            visibleCells.add(cell);
-
-            Color cellColor = cell.getDisplayColor(currentZoom, selectedColorId);
-            Array<Cell> colorGroup = cellsByColor.get(cellColor);
-
-            if (colorGroup == null) {
-                if (cellArrayPool.size > 0) {
-                    colorGroup = cellArrayPool.pop();
-                    colorGroup.clear();
-                } else {
-                    colorGroup = new Array<>(false, 64);
+        for (int row = firstVisibleRow; row <= lastVisibleRow; row++) {
+            for (int column = firstVisibleColumn; column <= lastVisibleColumn; column++) {
+                Cell cell = cells[row * columns + column];
+                if (cell.getColorId() == 0) {
+                    continue; // background around the picture, the paper shows through
                 }
-                cellsByColor.put(cellColor, colorGroup);
-            }
 
-            colorGroup.add(cell);
-        }
+                float x = getCellX(cell);
+                float y = getCellY(cell);
 
-        game.getBatch().setProjectionMatrix(gameplayStage.getCamera().combined);
-        game.getBatch().begin();
+                // Fresh paint spreads over the empty cell, so the empty cell is drawn under it
+                if (cell.isEmpty() || cell.isFilling()) {
+                    float shade = MathUtils.lerp(1f, cell.getGrey(), greyAmount);
+                    if (cell.getColorId() == selectedColorId) {
+                        shade *= 0.8f; // cells of the selected color are a bit darker, so they are easy to find
+                    }
+                    batch.setColor(shade, shade, shade, 1f);
+                    batch.draw(whitePixelRegion, x, y, cellSize, cellSize);
+                }
 
-        // Cells that were just colored still show their old color under the spreading paint
-        for (int i = 0, n = visibleCells.size; i < n; i++) {
-            Cell cell = visibleCells.get(i);
-            if (cell.isFilling()) {
-                game.getBatch().setColor(cell.getEmptyColor(currentZoom, emptyColor));
-                game.getBatch().draw(whitePixelRegion, cell.getX(), cell.getY(), cell.getWidth(), cell.getHeight());
-            }
-        }
+                if (!cell.isEmpty()) {
+                    // Fresh paint spreads from the middle of the cell, and the finish wave pops cells
+                    float size = cellSize * cell.getPopScale() * cell.getFillScale();
+                    float offset = (cellSize - size) / 2;
+                    batch.setColor(cell.getPaintColor());
+                    batch.draw(whitePixelRegion, x + offset, y + offset, size, size);
 
-        for (ObjectMap.Entry<Color, Array<Cell>> entry : cellsByColor) {
-            Color color = entry.key;
-            Array<Cell> cells = entry.value;
-
-            game.getBatch().setColor(color);
-
-            for (int i = 0, n = cells.size; i < n; i++) {
-                Cell cell = cells.get(i);
-
-                // Fresh paint spreads from the middle of the cell, and the finish wave pops cells
-                float scale = cell.getPopScale() * cell.getFillScale();
-                float width = cell.getWidth() * scale;
-                float height = cell.getHeight() * scale;
-                game.getBatch().draw(whitePixelRegion,
-                    cell.getX() - (width - cell.getWidth()) / 2, cell.getY() - (height - cell.getHeight()) / 2,
-                    width, height);
-            }
-
-            cellArrayPool.add(cells);
-        }
-
-        // Fresh paint shines a little and dries to its real color
-        for (int i = 0, n = visibleCells.size; i < n; i++) {
-            Cell cell = visibleCells.get(i);
-            if (cell.isFilling()) {
-                float shine = 0.35f * (1f - cell.getFillProgress());
-                float size = cell.getWidth() * cell.getFillScale();
-                float offset = (cell.getWidth() - size) / 2;
-                game.getBatch().setColor(1f, 1f, 1f, shine);
-                game.getBatch().draw(whitePixelRegion, cell.getX() + offset, cell.getY() + offset, size, size);
+                    // Fresh paint shines a little and dries to its real color
+                    if (cell.isFilling()) {
+                        batch.setColor(1f, 1f, 1f, 0.35f * (1f - cell.getFillProgress()));
+                        batch.draw(whitePixelRegion, x + offset, y + offset, size, size);
+                    }
+                }
             }
         }
+    }
 
-        game.getBatch().setColor(Color.WHITE);
-        game.getBatch().end();
+    private void drawNumbers(Batch batch) {
+        if (getCurrentZoom() > NUMBERS_VISIBLE_ZOOM) {
+            return; // too small to read when zoomed out
+        }
+
+        cellFont.setColor(NUMBER_COLOR);
+        for (int row = firstVisibleRow; row <= lastVisibleRow; row++) {
+            for (int column = firstVisibleColumn; column <= lastVisibleColumn; column++) {
+                Cell cell = cells[row * columns + column];
+                if (cell.getColorId() > 0 && cell.isEmpty()) {
+                    GlyphLayout layout = numberLayouts[cell.getColorId()];
+                    cellFont.draw(batch, layout,
+                        getCellX(cell) + (cellSize - layout.width) / 2,
+                        getCellY(cell) + (cellSize + layout.height) / 2);
+                }
+            }
+        }
+    }
+
+    private void drawCellBorders(Batch batch) {
+        if (!showBorders || getCurrentZoom() > BORDER_VISIBLE_ZOOM) {
+            return;
+        }
+
+        float zoomProgress = (BORDER_VISIBLE_ZOOM - getCurrentZoom()) / BORDER_VISIBLE_ZOOM;
+        float width = Math.max(0.8f, BORDER_WIDTH * MathUtils.clamp(zoomProgress, 0.3f, 1f));
+
+        batch.setColor(BORDER_COLOR);
+        for (int row = firstVisibleRow; row <= lastVisibleRow; row++) {
+            for (int column = firstVisibleColumn; column <= lastVisibleColumn; column++) {
+                Cell cell = cells[row * columns + column];
+                if (cell.getColorId() > 0 && cell.isEmpty()) {
+                    float x = getCellX(cell);
+                    float y = getCellY(cell);
+                    batch.draw(whitePixelRegion, x, y + cellSize - width, cellSize, width);
+                    batch.draw(whitePixelRegion, x, y, cellSize, width);
+                    batch.draw(whitePixelRegion, x, y, width, cellSize);
+                    batch.draw(whitePixelRegion, x + cellSize - width, y, width, cellSize);
+                }
+            }
+        }
     }
 
     @Override
@@ -751,14 +706,8 @@ public class GameScreen extends ScreenAdapter {
 
     @Override
     public void dispose() {
-        if (gameplayStage != null) {
-            gameplayStage.dispose();
-        }
         if (hudStage != null) {
             hudStage.dispose();
-        }
-        if (borderTexture != null) {
-            borderTexture.dispose();
         }
         if (finishedPictureTexture != null) {
             finishedPictureTexture.dispose();
@@ -766,10 +715,6 @@ public class GameScreen extends ScreenAdapter {
     }
 
     // Public API for gesture controller
-    public Stage getGameplayStage() {
-        return gameplayStage;
-    }
-
     public Color getSelectedColor() {
         return selectedColor;
     }
@@ -780,36 +725,5 @@ public class GameScreen extends ScreenAdapter {
 
     public float getCurrentZoom() {
         return gestureController != null ? gestureController.getCurrentZoom() : 1.0f;
-    }
-
-    public PixelArtItem getPixelArtItem() {
-        return pixelArtItem;
-    }
-
-    public boolean isShowBorders() {
-        return showBorders;
-    }
-
-    public void setShowBorders(boolean showBorders) {
-        this.showBorders = showBorders;
-    }
-
-    public TextureRegion getCheckIcon() {
-        return assetManager.get(AssetDescriptors.ICON).findRegion(RegionNames.CHECK_ICON);
-    }
-
-    public TextureRegion getWhitePixelRegion() {
-        return whitePixelRegion;
-    }
-
-    public boolean isPanning() {
-        return gestureController != null && gestureController.isPanning();
-    }
-
-    public OrthographicCamera getGameplayCamera() {
-        if (gameplayViewport != null) {
-            return (OrthographicCamera) gameplayViewport.getCamera();
-        }
-        return null;
     }
 }

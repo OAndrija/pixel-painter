@@ -6,6 +6,8 @@ import com.badlogic.gdx.assets.AssetManager;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Array;
@@ -26,6 +28,7 @@ import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import si.um.feri.coloring.util.PixelArtLoader;
 import si.um.feri.coloring.util.UiScale;
 import si.um.feri.coloring.common.Sounds;
+import si.um.feri.coloring.ui.Theme;
 import si.um.feri.coloring.ui.UiDrawables;
 
 import java.util.ArrayList;
@@ -35,6 +38,8 @@ import java.util.Map;
 public class ColoringGame extends Game {
 
     private static final String TAG = ColoringGame.class.getSimpleName();
+    private static final float FPS_MARGIN = 16f;
+    private static final float FPS_PADDING = 12f;
 
     private SpriteBatch batch;
     private ScreenViewport viewport;
@@ -47,6 +52,11 @@ public class ColoringGame extends Game {
     private LibraryScreen libraryScreen;
     private ProfileScreen profileScreen;
     private SettingsScreen settingsScreen;
+
+    // Frames per second counter, only in debug builds
+    private final boolean showFps;
+    private final GlyphLayout fpsLayout = new GlyphLayout();
+    private int shownFps = -1;
 
     // Difficulty settings
     private static class DifficultyLevel {
@@ -77,12 +87,19 @@ public class ColoringGame extends Game {
     );
 
 
+    /** @param showFps shows a frames per second counter in the corner, for debug builds */
+    public ColoringGame(boolean showFps) {
+        this.showFps = showFps;
+    }
+
     @Override
     public void create() {
         try {
             Gdx.app.log(TAG, "=== ColoringGame create() started ===");
 
-            batch = new SpriteBatch();
+            // 8191 sprites is the most one batch can hold. A big picture has thousands of cells,
+            // and a bigger batch draws them with fewer draw calls.
+            batch = new SpriteBatch(8191);
             viewport = new ScreenViewport();
             viewport.setUnitsPerPixel(UiScale.unitsPerPixel(Gdx.graphics.getWidth(), Gdx.graphics.getHeight()));
             assetManager = new AssetManager();
@@ -386,6 +403,42 @@ public class ColoringGame extends Game {
         settingsScreen.dispose();
 
         Gdx.app.log(TAG, "=== ColoringGame dispose() completed ===");
+    }
+
+    @Override
+    public void render() {
+        super.render();
+        if (showFps && assetManager.isLoaded(AssetDescriptors.FONT32)) {
+            drawFps();
+        }
+    }
+
+    /** Draws the frames per second in the top left corner, over every screen. */
+    private void drawFps() {
+        BitmapFont font = assetManager.get(AssetDescriptors.FONT32);
+
+        // The count changes once a second, so the text is only laid out again then
+        int fps = Gdx.graphics.getFramesPerSecond();
+        if (fps != shownFps) {
+            shownFps = fps;
+            font.setColor(Color.WHITE);
+            fpsLayout.setText(font, fps + " FPS");
+        }
+
+        float boxWidth = fpsLayout.width + FPS_PADDING * 2;
+        float boxHeight = fpsLayout.height + FPS_PADDING * 2;
+        float x = FPS_MARGIN;
+        float y = viewport.getWorldHeight() - UiScale.safeTop(viewport) - FPS_MARGIN - boxHeight;
+
+        viewport.apply();
+        batch.setProjectionMatrix(viewport.getCamera().combined);
+        batch.begin();
+        batch.setColor(Theme.INK.r, Theme.INK.g, Theme.INK.b, 0.75f);
+        batch.draw(UiDrawables.solid(Color.WHITE).getRegion(), x, y, boxWidth, boxHeight);
+        batch.setColor(Color.WHITE);
+        font.setColor(Color.WHITE);
+        font.draw(batch, fpsLayout, x + FPS_PADDING, y + FPS_PADDING + fpsLayout.height);
+        batch.end();
     }
 
     @Override

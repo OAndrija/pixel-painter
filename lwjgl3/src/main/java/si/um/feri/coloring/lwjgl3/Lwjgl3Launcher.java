@@ -12,7 +12,8 @@ public class Lwjgl3Launcher {
     }
 
     private static Lwjgl3Application createApplication() {
-        return new Lwjgl3Application(new ColoringGame(), getDefaultConfiguration());
+        // The desktop version is only used while developing, so it always shows the FPS counter
+        return new Lwjgl3Application(new ColoringGame(true), getDefaultConfiguration());
     }
 
     private static Lwjgl3ApplicationConfiguration getDefaultConfiguration() {

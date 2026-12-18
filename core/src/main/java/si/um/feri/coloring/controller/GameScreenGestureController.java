@@ -6,7 +6,6 @@ import com.badlogic.gdx.input.GestureDetector;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Vector3;
-import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.utils.viewport.Viewport;
 
@@ -15,8 +14,6 @@ import si.um.feri.coloring.common.GameSettings;
 import si.um.feri.coloring.model.PixelArtItem;
 import si.um.feri.coloring.screen.GameScreen;
 import si.um.feri.coloring.ui.gameplay.Cell;
-
-import java.util.List;
 
 public class GameScreenGestureController implements GestureDetector.GestureListener {
 
@@ -41,7 +38,6 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
     private final Viewport gameplayViewport;
     private final Viewport hudViewport;
     private final Stage hudStage;
-    private final List<Cell> gameCells;
     private final PixelArtItem pixelArtItem;
 
     private final int rows;
@@ -75,7 +71,6 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         Viewport gameplayViewport,
         Viewport hudViewport,
         Stage hudStage,
-        List<Cell> gameCells,
         PixelArtItem pixelArtItem,
         int rows,
         int columns,
@@ -87,7 +82,6 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         this.gameplayViewport = gameplayViewport;
         this.hudViewport = hudViewport;
         this.hudStage = hudStage;
-        this.gameCells = gameCells;
         this.pixelArtItem = pixelArtItem;
         this.rows = rows;
         this.columns = columns;
@@ -166,13 +160,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         }
 
         // Start timer only if touching a cell
-        if (!gestureStartedOnHud) {
-            Vector2 stageCoords = gameplayViewport.unproject(new Vector2(x, y));
-            Actor hitActor = gameScreen.getGameplayStage().hit(stageCoords.x, stageCoords.y, true);
-            strokeTimerActive = (hitActor instanceof Cell);
-        } else {
-            strokeTimerActive = false;
-        }
+        strokeTimerActive = !gestureStartedOnHud && gameScreen.findCellAt(x, y) != null;
 
         return false;
     }
@@ -293,42 +281,25 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
     }
 
     private void handleStrokeMotion(float screenX, float screenY) {
-        // Convert screen coordinates to gameplay stage coordinates
-        Vector2 stageCoords = gameplayViewport.unproject(new Vector2(screenX, screenY));
-
-        // Hit test to find which cell is under the touch
-        Actor hitActor = gameScreen.getGameplayStage().hit(stageCoords.x, stageCoords.y, true);
-
-        if (hitActor instanceof Cell) {
-            Cell cell = (Cell) hitActor;
-
-            int selectedColorId = gameScreen.getSelectedColorId();
-
-            // Only color if:
-            // 1. It's a different cell than last stroked
-            // 2. The cell is empty
-            // 3. The cell's colorId matches selected color
-            if (cell != lastStrokedCell &&
-                cell.isEmpty() &&
-                cell.getColorId() == selectedColorId) {
-
-                // Find the cell's row and column
-                int cellIndex = gameCells.indexOf(cell);
-                if (cellIndex >= 0) {
-                    int row = cellIndex / columns;
-                    int col = cellIndex % columns;
-
-                    // Fill the cell
-                    cell.fill(gameScreen.getSelectedColor(), selectedColorId);
-                    pixelArtItem.setPixelColored(row, col, selectedColorId);
-                    GameManager.INSTANCE.incrementPixelsColored();
-                    gameScreen.onCellFilled(cell, selectedColorId);
-                    vibrate();
-
-                    lastStrokedCell = cell;
-                }
-            }
+        Cell cell = gameScreen.findCellAt(screenX, screenY);
+        if (cell == null) {
+            return;
         }
+
+        // Only color an empty cell of the selected color, and only once per stroke
+        int selectedColorId = gameScreen.getSelectedColorId();
+        if (cell != lastStrokedCell && cell.isEmpty() && cell.getColorId() == selectedColorId) {
+            fillCell(cell, selectedColorId);
+            lastStrokedCell = cell;
+        }
+    }
+
+    private void fillCell(Cell cell, int colorId) {
+        cell.fill(gameScreen.getSelectedColor());
+        pixelArtItem.setPixelColored(cell.getRow(), cell.getColumn(), colorId);
+        GameManager.INSTANCE.incrementPixelsColored();
+        gameScreen.onCellFilled(cell, colorId);
+        vibrate();
     }
 
     /** Short buzz when a cell gets colored. Does nothing on desktop. */
@@ -384,7 +355,7 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         }
     }
 
-    public boolean handleCellClick(Cell cell, int row, int col) {
+    private boolean handleCellClick(Cell cell) {
         // Ignore clicks if panning or stroking was activated, or the touch was on the HUD
         if (isPanning || isStroking || gestureStartedOnHud) {
             return false;
@@ -396,16 +367,11 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
         int selectedColorId = gameScreen.getSelectedColorId();
 
         if (cell.isEmpty() && cell.getColorId() == selectedColorId) {
-            cell.fill(gameScreen.getSelectedColor(), selectedColorId);
-            pixelArtItem.setPixelColored(row, col, selectedColorId);
-            GameManager.INSTANCE.incrementPixelsColored();
-            gameScreen.onCellFilled(cell, selectedColorId);
-            vibrate();
-            Gdx.app.log(TAG, "Cell filled with color " + selectedColorId);
+            fillCell(cell, selectedColorId);
             return true;
         } else if (!cell.isEmpty() && cell.getColorId() == selectedColorId) {
             cell.clear();
-            pixelArtItem.clearPixel(row, col);
+            pixelArtItem.clearPixel(cell.getRow(), cell.getColumn());
             GameManager.INSTANCE.decrementPixelsColored();
             gameScreen.onCellCleared(selectedColorId);
             Gdx.app.log(TAG, "Cell cleared");
@@ -440,7 +406,8 @@ public class GameScreenGestureController implements GestureDetector.GestureListe
 
     @Override
     public boolean tap(float x, float y, int count, int button) {
-        return false;
+        Cell cell = gameScreen.findCellAt(x, y);
+        return cell != null && handleCellClick(cell);
     }
 
     @Override
