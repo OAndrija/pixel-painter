@@ -239,6 +239,9 @@ public class Cell extends Actor {
         if (!isHudCell && gameScreen.getCurrentZoom() > 1.2f) {
             return; // Don't draw numbers when zoomed out
         }
+        if (colorId == 0) {
+            return; // background, nothing to paint
+        }
 
         if (textLayoutDirty || cachedTextLayout == null) {
             updateTextLayout();

@@ -65,6 +65,17 @@ public class ColoringGame extends Game {
     private static final DifficultyLevel MEDIUM = new DifficultyLevel("MEDIUM", 20, 64);
     private static final DifficultyLevel HARD = new DifficultyLevel("HARD", 30, 128);
 
+    // Picture names as they are in the gameplay atlas (file name without the extension)
+    private static final Array<String> EASY_PICTURES = Array.with(
+        "image-preset-cat", "image-preset-palace", "image-preset-strawberry", "image-preset-watermelon",
+        "image-preset-mushroom", "image-preset-cactus", "image-preset-rainbow", "image-preset-cherries",
+        "image-preset-lady-beetle"
+    );
+    private static final Array<String> HARD_PICTURES = Array.with(
+        "image-preset-coffee", "image-preset-flower", "image-preset-tropical-fish", "image-preset-parrot",
+        "image-preset-frog", "image-preset-cupcake", "image-preset-peacock", "image-preset-hedgehog"
+    );
+
 
     @Override
     public void create() {
@@ -195,8 +206,7 @@ public class ColoringGame extends Game {
     }
 
     /**
-     * Test pixel art generation with randomly assigned difficulty levels
-     * Each image gets a consistent random difficulty based on its name hash:
+     * Turns every preset picture into pixel art, at the size of its difficulty:
      * - EASY: 10 colors, 32px
      * - MEDIUM: 20 colors, 64px
      * - HARD: 30 colors, 128px
@@ -304,24 +314,17 @@ public class ColoringGame extends Game {
     }
 
     /**
-     * Assign difficulty randomly but consistently based on image name hash
-     * This ensures the same image always gets the same difficulty
+     * Each picture gets the difficulty that suits it: simple pictures are easy, detailed ones are hard.
+     * A picture that isn't in a list is medium.
      */
     private DifficultyLevel getDifficultyForImage(String imageName) {
-        // Use image name hash to generate consistent "random" difficulty
-        int hash = Math.abs(imageName.hashCode());
-        int difficultyIndex = hash % 3;
-
-        switch (difficultyIndex) {
-            case 0:
-                return EASY;
-            case 1:
-                return MEDIUM;
-            case 2:
-                return HARD;
-            default:
-                return MEDIUM;
+        if (EASY_PICTURES.contains(imageName, false)) {
+            return EASY;
         }
+        if (HARD_PICTURES.contains(imageName, false)) {
+            return HARD;
+        }
+        return MEDIUM;
     }
 
     /**

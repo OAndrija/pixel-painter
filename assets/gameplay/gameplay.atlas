@@ -1,54 +1,194 @@
 
 gameplay.png
-size: 2048, 512
+size: 2048, 2048
 format: RGBA8888
 filter: Nearest, Nearest
 repeat: none
 cell-pixel-white
   rotate: false
-  xy: 1292, 439
+  xy: 1292, 1547
   size: 1, 1
   orig: 1, 1
   offset: 0, 0
   index: -1
 icon-back-arrow
   rotate: false
-  xy: 2, 2
+  xy: 1034, 1110
   size: 180, 180
   orig: 180, 180
   offset: 0, 0
   index: -1
+image-preset-butterfly
+  rotate: false
+  xy: 2, 1550
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-cactus
+  rotate: false
+  xy: 2, 1292
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
 image-preset-cat
   rotate: false
-  xy: 2, 184
+  xy: 260, 1550
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-cherries
+  rotate: false
+  xy: 2, 1034
   size: 256, 256
   orig: 256, 256
   offset: 0, 0
   index: -1
 image-preset-coffee
   rotate: false
-  xy: 260, 184
+  xy: 260, 1292
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-cupcake
+  rotate: false
+  xy: 518, 1550
   size: 256, 256
   orig: 256, 256
   offset: 0, 0
   index: -1
 image-preset-flower
   rotate: false
-  xy: 518, 184
+  xy: 2, 776
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-fox
+  rotate: false
+  xy: 260, 1034
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-frog
+  rotate: false
+  xy: 518, 1292
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-hedgehog
+  rotate: false
+  xy: 776, 1550
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-lady-beetle
+  rotate: false
+  xy: 2, 518
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-mushroom
+  rotate: false
+  xy: 260, 776
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-octopus
+  rotate: false
+  xy: 518, 1034
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-owl
+  rotate: false
+  xy: 776, 1292
   size: 256, 256
   orig: 256, 256
   offset: 0, 0
   index: -1
 image-preset-palace
   rotate: false
-  xy: 776, 184
+  xy: 1034, 1550
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-parrot
+  rotate: false
+  xy: 2, 260
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-peacock
+  rotate: false
+  xy: 260, 518
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-rainbow
+  rotate: false
+  xy: 518, 776
   size: 256, 256
   orig: 256, 256
   offset: 0, 0
   index: -1
 image-preset-rocket
   rotate: false
-  xy: 1034, 184
+  xy: 776, 1034
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-sailboat
+  rotate: false
+  xy: 1034, 1292
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-strawberry
+  rotate: false
+  xy: 1292, 1550
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-sunflower
+  rotate: false
+  xy: 2, 2
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-tropical-fish
+  rotate: false
+  xy: 260, 260
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-turtle
+  rotate: false
+  xy: 518, 518
+  size: 256, 256
+  orig: 256, 256
+  offset: 0, 0
+  index: -1
+image-preset-watermelon
+  rotate: false
+  xy: 776, 776
   size: 256, 256
   orig: 256, 256
   offset: 0, 0

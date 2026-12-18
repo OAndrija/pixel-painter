@@ -425,10 +425,11 @@ public class GameScreen extends ScreenAdapter {
             Color[] palette = pixelArtItem.getPaletteColors();
 
             Pixmap pixmap = new Pixmap(columns, rows, Pixmap.Format.RGBA8888);
+            pixmap.setBlending(Pixmap.Blending.None);
             for (int row = 0; row < rows; row++) {
                 for (int column = 0; column < columns; column++) {
                     int colorId = pixelData[row][column];
-                    pixmap.setColor(colorId > 0 ? palette[colorId] : Color.WHITE);
+                    pixmap.setColor(colorId > 0 ? palette[colorId] : Color.CLEAR);
                     pixmap.drawPixel(column, row);
                 }
             }
@@ -572,7 +573,7 @@ public class GameScreen extends ScreenAdapter {
         float camTop = camera.position.y + camera.viewportHeight * camera.zoom / 2;
 
         for (Cell cell : gameCells) {
-            if (cell.isEmpty()) {
+            if (cell.isEmpty() && cell.getColorId() > 0) {
                 float x = cell.getX();
                 float y = cell.getY();
                 float width = cell.getWidth();
@@ -660,6 +661,10 @@ public class GameScreen extends ScreenAdapter {
 
         for (int i = 0, n = gameCells.size(); i < n; i++) {
             Cell cell = gameCells.get(i);
+            if (cell.getColorId() == 0) {
+                continue; // background around the picture, the paper shows through
+            }
+
             float x = cell.getX();
             float y = cell.getY();
             float width = cell.getWidth();

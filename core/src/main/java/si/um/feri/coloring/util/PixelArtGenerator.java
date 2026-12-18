@@ -45,15 +45,27 @@ public class PixelArtGenerator {
             int[][] pixelData = new int[pixelSize][pixelSize];
             Map<String, Integer> paletteMap = new HashMap<>();
 
-            for (int i = 0; i < palette.size(); i++) {
-                int[] color = palette.get(i);
+            // Simple pictures can have fewer colors than asked for, then k-means returns the same color
+            // more than once. Every color gets a number only once, so the numbers stay 1, 2, 3, ...
+            int nextNumber = 1;
+            for (int[] color : palette) {
                 String key = String.format("[%d, %d, %d]", color[0], color[1], color[2]);
-                paletteMap.put(key, i + 1);
+                if (!paletteMap.containsKey(key)) {
+                    paletteMap.put(key, nextNumber);
+                    nextNumber++;
+                }
             }
 
             for (int y = 0; y < pixelSize; y++) {
                 for (int x = 0; x < pixelSize; x++) {
                     int pixel = smallPixmap.getPixel(x, y);
+
+                    // Transparent pixels are background: 0 means "nothing to paint here"
+                    if (isTransparent(pixel)) {
+                        pixelData[y][x] = 0;
+                        continue;
+                    }
+
                     int r = (pixel >> 24) & 0xFF;
                     int g = (pixel >> 16) & 0xFF;
                     int b = (pixel >> 8) & 0xFF;
@@ -102,29 +114,61 @@ public class PixelArtGenerator {
     }
 
     /**
-     * Resize a Pixmap using area averaging
+     * Makes the image smaller by averaging every block of source pixels into one pixel.
+     * Averaging keeps thin details and smooth edges better than picking single pixels.
+     * Colors are weighted by alpha, so transparent pixels don't darken the edges.
      */
     private static Pixmap resizePixmap(Pixmap original, int newWidth, int newHeight) {
-        Pixmap resized = new Pixmap(newWidth, newHeight, original.getFormat());
+        Pixmap resized = new Pixmap(newWidth, newHeight, Pixmap.Format.RGBA8888);
+        resized.setBlending(Pixmap.Blending.None);
 
         float xRatio = (float) original.getWidth() / newWidth;
         float yRatio = (float) original.getHeight() / newHeight;
 
         for (int y = 0; y < newHeight; y++) {
             for (int x = 0; x < newWidth; x++) {
-                // Sample from the center of the source region
-                int srcX = (int) ((x + 0.5f) * xRatio);
-                int srcY = (int) ((y + 0.5f) * yRatio);
+                int startX = (int) (x * xRatio);
+                int startY = (int) (y * yRatio);
+                int endX = Math.max(startX + 1, Math.min(original.getWidth(), (int) ((x + 1) * xRatio)));
+                int endY = Math.max(startY + 1, Math.min(original.getHeight(), (int) ((y + 1) * yRatio)));
 
-                srcX = Math.min(srcX, original.getWidth() - 1);
-                srcY = Math.min(srcY, original.getHeight() - 1);
+                float red = 0;
+                float green = 0;
+                float blue = 0;
+                float alpha = 0;
+                int count = 0;
 
-                int pixel = original.getPixel(srcX, srcY);
-                resized.drawPixel(x, y, pixel);
+                for (int sy = startY; sy < endY; sy++) {
+                    for (int sx = startX; sx < endX; sx++) {
+                        int pixel = original.getPixel(sx, sy);
+                        float a = (pixel & 0xFF) / 255f;
+                        red += ((pixel >> 24) & 0xFF) * a;
+                        green += ((pixel >> 16) & 0xFF) * a;
+                        blue += ((pixel >> 8) & 0xFF) * a;
+                        alpha += a;
+                        count++;
+                    }
+                }
+
+                int r = 0;
+                int g = 0;
+                int b = 0;
+                if (alpha > 0) {
+                    r = Math.round(red / alpha);
+                    g = Math.round(green / alpha);
+                    b = Math.round(blue / alpha);
+                }
+                int a = Math.round(alpha / count * 255);
+                resized.drawPixel(x, y, (r << 24) | (g << 16) | (b << 8) | a);
             }
         }
 
         return resized;
+    }
+
+    /** A pixel that is mostly see-through counts as background. */
+    private static boolean isTransparent(int pixel) {
+        return (pixel & 0xFF) < 128;
     }
 
     /**
@@ -136,6 +180,9 @@ public class PixelArtGenerator {
         for (int y = 0; y < pixmap.getHeight(); y++) {
             for (int x = 0; x < pixmap.getWidth(); x++) {
                 int pixel = pixmap.getPixel(x, y);
+                if (isTransparent(pixel)) {
+                    continue; // the background doesn't get a color in the palette
+                }
                 int r = (pixel >> 24) & 0xFF;
                 int g = (pixel >> 16) & 0xFF;
                 int b = (pixel >> 8) & 0xFF;
